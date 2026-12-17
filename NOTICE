@@ -1,0 +1,18 @@
+QUASAR
+Copyright 2026 Tariq Anjum
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes or uses work by others:
+
+- The "QUASAR" title artwork in docs/images/quasar-banner.svg is drawn from the
+  Great Vibes font by Rob Leuschke (TypeSETit), licensed under the SIL Open Font
+  License 1.1. The font itself is not included.
+
+- Voice-to-text uses whisper.cpp by Georgi Gerganov and contributors, MIT License.
+  It is not included in this repository; scripts/get-whisper.sh downloads it.
+  The Whisper speech model (ggml-tiny) is by OpenAI, MIT License, and is
+  downloaded by the app on first use.
+
+- The app uses Android Jetpack libraries and the Anthropic Java SDK, both under
+  the Apache License 2.0, fetched by Gradle when you build.

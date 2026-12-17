@@ -1,0 +1,156 @@
+<div align="center">
+
+<img src="docs/images/quasar-banner.svg" alt="QUASAR" width="760">
+
+### One bright home for everything you want to remember. Notes, lists, plans and voice memos, kept on your phone.
+
+![Free](https://img.shields.io/badge/price-free-FF3CAC?style=for-the-badge)
+![No ads](https://img.shields.io/badge/ads-none-FF8A3C?style=for-the-badge)
+![Works offline](https://img.shields.io/badge/works-offline-E6C200?style=for-the-badge)
+![Android 14+](https://img.shields.io/badge/Android-14%2B-3CC8A8?style=for-the-badge)
+![Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-5B7CFF?style=for-the-badge)
+
+[**🚀 Get it on your phone**](#-get-it-on-your-phone) · [**🤖 Let an AI do it**](#-let-an-ai-agent-do-it) · [**☁️ Keep a copy elsewhere**](#%EF%B8%8F-keep-a-copy-elsewhere)
+
+</div>
+
+> [!NOTE]
+> **This is the first version.** Everything is written, but it hasn't been built and tried on a real phone yet. If something doesn't work, please [open an issue](../../issues). The fastest way to try it is to [let an AI agent build it for you](#-let-an-ai-agent-do-it).
+
+## 🌠 What is this?
+
+QUASAR is a notes app for Android phones. Write a quick thought, tick off a shopping list, plan a trip, keep a diary, track your money, or just talk and let the phone write it down.
+
+Your notes live **on your phone**. No account, no ads, nothing sent anywhere unless you turn it on.
+
+## 👋 Who is it for?
+
+For anyone whose notes are spread across five apps, scraps of paper and the back of their hand. QUASAR puts them in one place and keeps them tidy.
+
+## ✨ What can it do?
+
+| | |
+| --- | --- |
+| 📝 **Plain notes** | Just write. Saves by itself while you type. |
+| 🔤 **Formatted notes** | Headings, **bold**, *italic*, lists, tables and tick boxes (this is called Markdown). Switch between **Write** and **Read** with one tap. |
+| ☑️ **Checklists** | Shopping, packing, anything. Tick items off, hide the done ones, see how far you've got. |
+| ✅ **To-dos** | A checklist with a due date. |
+| 📔 **Diary** | Today's date at the top, pick your mood, write your day. |
+| 💰 **Budget planner** | Add money in and money out. QUASAR adds it up, shows what's left and splits spending by category. Any currency. |
+| ✈️ **Trip planner** | Add stops with a day, time, place and notes. QUASAR sorts them into a day-by-day plan. |
+| 🎙️ **Voice notes** | Press record and talk. The phone writes down what you said, by itself, without the internet (it uses a small speech model called Whisper tiny). Works in many languages. |
+| ⚡ **Quick note widget** | A button on your home screen. Tap, type, done. Quick notes are pinned and marked **urgent** so you don't forget them. The widget also starts a voice note or a list, and shows how many urgent notes you have. |
+| 📁 **Folders** | Folders inside folders, as deep as you like. |
+| 🏷️ **Tags** | Add `#work`, `#family`, anything. Tap a tag to see every note that has it. |
+| 📌 **Pin** | Keep important notes at the top. |
+| 🔍 **Search** | Finds words in titles, notes and tags as you type. |
+| 🗑️ **Bin** | Deleted notes wait 30 days before they go, so you can bring them back. Every delete has **Undo**. |
+| ☁️ **Keep a copy elsewhere** | Optional: Google Drive, Dropbox, OneDrive, GitHub, or your own database (OB1 on Supabase). See [below](#%EF%B8%8F-keep-a-copy-elsewhere). |
+| 🤖 **AI helper** | Optional: summarise a note, suggest a title or tags, pull out the to-dos, or tidy up the writing. Works with ChatGPT (OpenAI), Gemini (Google) or Claude (Anthropic). |
+| 📤 **Share in and out** | Share text from any app into QUASAR, or share a note out to any app. |
+| 🎨 **Your colours** | Takes its colours from your wallpaper. Light, dark, or match the phone. |
+| 🔒 **Private** | No tracking. The internet is used only for the things you turn on: sync, AI, and downloading the speech model once. Keys and passwords are locked with your phone's own security chip. |
+
+## 🚀 Get it on your phone
+
+There's no ready-made app file to download yet. You build it once on a computer, which takes about 15 minutes the first time. If that sounds like a lot, [let an AI agent do it](#-let-an-ai-agent-do-it).
+
+**You need:** a computer (Linux, Mac or Windows), your Android phone (Android 14 or newer) and a USB cable.
+
+1. **Install Android Studio** from [developer.android.com/studio](https://developer.android.com/studio). It's free and brings everything else you need.
+2. **Download QUASAR.** On this page press the green **Code** button, then **Download ZIP**, and unzip it. Or, if you use git:
+   ```bash
+   git clone https://github.com/Tariq-Anjum/QUASAR.git
+   ```
+3. **Open it.** In Android Studio choose **Open** and pick the QUASAR folder. Wait until the bar at the bottom stops moving (the first time it downloads a lot).
+4. **Get your phone ready.** On the phone go to **Settings → About phone** and tap **Build number** seven times. Then go to **Settings → System → Developer options** and turn on **USB debugging**.
+5. **Plug the phone in** and tap **Allow** on the phone.
+6. **Press the green ▶ Run button** in Android Studio. QUASAR opens on your phone.
+
+> [!TIP]
+> **Want voice notes to turn into text?** Before step 6, open the **Terminal** tab at the bottom of Android Studio and run `scripts/get-whisper.sh` once. Without it, voice notes still record, they just don't get written down.
+
+<details>
+<summary><b>Prefer the command line?</b></summary>
+
+```bash
+export ANDROID_HOME=$HOME/Android/Sdk      # where Android Studio put the Android tools
+scripts/get-whisper.sh                      # optional: speech-to-text
+./build.sh                                  # makes app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+</details>
+
+## 🤖 Let an AI agent do it
+
+Have Claude Code, Codex or another coding agent on your computer? Plug in your phone with USB debugging on (step 4 above), then paste this:
+
+```text
+Build and install the QUASAR notes app from https://github.com/Tariq-Anjum/QUASAR
+on my Android phone. Follow the AGENTS.md file in that repository.
+```
+
+The agent reads [AGENTS.md](AGENTS.md), sets up what's missing, builds the app and puts it on your phone. It asks you before installing anything on your computer.
+
+## ☁️ Keep a copy elsewhere
+
+Your notes always stay on your phone. In **Settings → Sync** you can also keep a copy in one or more of these places. Each note becomes one small text file, so you can read your notes anywhere, even without QUASAR.
+
+| Where | How to set it up |
+| --- | --- |
+| 📂 **Google Drive, Dropbox, OneDrive** | Install that app on your phone and sign in there. In QUASAR tap **Pick a folder**, choose Drive, Dropbox or OneDrive in the list, and pick or make a folder. |
+| 🐙 **GitHub** | Make a **private** repository. Make an access token at **GitHub → Settings → Developer settings → Fine-grained tokens** that can read and write **Contents** of that one repository. Fill in your user name, the repository name and the token. |
+| 🧠 **OB1 (Supabase)** | Make one table in your Supabase project (the steps are in [docs/SYNC.md](docs/SYNC.md)). Fill in the project address and key. |
+| 📱 **A folder on the phone** | Same as Drive: tap **Pick a folder** and choose any folder. Handy with apps like Syncthing. |
+
+If you change the same note in two places before they sync, QUASAR keeps both: the newer one wins and the other is saved as a **(conflict copy)**, so nothing is lost. Voice recordings stay on the phone; their written text syncs.
+
+## 🤖 About the AI helper
+
+The AI helper is **off** until you add a key. Open any note, tap the ✨ button and pick what you want.
+
+You need an **API key** from the company you choose. It's a different thing from a ChatGPT Plus, Gemini or Claude Pro plan: those plans can't be used by other apps.
+
+| Company | Where to get a key | Default model |
+| --- | --- | --- |
+| Claude (Anthropic) | [console.anthropic.com](https://console.anthropic.com) | `claude-sonnet-5-5` |
+| ChatGPT (OpenAI) | [platform.openai.com](https://platform.openai.com) | `gpt-4o-mini` |
+| Gemini (Google) | [aistudio.google.com](https://aistudio.google.com), has a free tier | `gemini-2.5-flash` |
+
+You can type any other model name in Settings. Your note is sent to that company only when you tap an AI button, and the key stays locked on your phone.
+
+## 🧭 Good to know
+
+- **Android 14 or newer only.** That keeps the app simpler and safer.
+- **Backups:** your notes are included in your phone's normal Google backup. Keys and passwords are not, so add them again on a new phone.
+- **Speech model:** the first voice note downloads about 75 MB once, from Hugging Face. After that it works without the internet.
+- **Removing the app** deletes the notes on the phone. Copies you synced elsewhere stay where they are.
+
+<details>
+<summary><b>🛠️ For developers</b></summary>
+
+Kotlin, Jetpack Compose with Material 3, and Room (the phone's built-in database). No accounts, no analytics, no Google Play services.
+
+| Where | What it does |
+| --- | --- |
+| `app/src/main/java/dev/localnotes/core/` | The parts that don't need Android: note formats, budget sums, trip plans, Markdown, the sync engine, GitHub and Supabase sync, AI providers. |
+| `app/src/main/java/dev/localnotes/data/` | The database, settings, encrypted keys, folder sync (Drive, Dropbox, OneDrive) and the sync runner. |
+| `app/src/main/java/dev/localnotes/ui/` | The screens: home, the editors for each kind of note, settings. |
+| `app/src/main/java/dev/localnotes/voice/` | Recording and the bridge to Whisper. |
+| `app/src/main/java/dev/localnotes/widget/` | The home-screen widget and the quick-note pop-up. |
+| `app/src/main/cpp/` | The small C bridge to [whisper.cpp](https://github.com/ggml-org/whisper.cpp), fetched by `scripts/get-whisper.sh`. |
+| `core-check/` | Checks the `core` folder on any computer with Java, no Android tools needed. Run `./test.sh`. |
+| `docs/SYNC.md` | How each synced note file looks, and the Supabase table. |
+
+App id: `dev.localnotes`. Minimum Android 14 (API 34), target API 35.
+
+</details>
+
+## 💬 Questions
+
+Something not working, or an idea? [Open an issue](../../issues).
+
+## 📄 License
+
+[Apache 2.0](LICENSE). Free to use, change and share. See [NOTICE](NOTICE) for the parts made by others.

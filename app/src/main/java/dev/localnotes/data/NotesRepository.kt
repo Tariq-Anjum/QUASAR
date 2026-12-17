@@ -1,0 +1,131 @@
+package dev.localnotes.data
+
+import dev.localnotes.core.content.Budget
+import dev.localnotes.core.content.Itinerary
+import dev.localnotes.core.model.Folder
+import dev.localnotes.core.model.Note
+import dev.localnotes.core.model.NoteType
+import dev.localnotes.core.model.Tags
+import dev.localnotes.core.sync.LocalNoteStore
+import dev.localnotes.core.sync.SyncRecord
+import dev.localnotes.core.sync.SyncStateStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/** What the home list shows. */
+sealed interface NoteFilter {
+    data object All : NoteFilter
+    data object Pinned : NoteFilter
+    data class OfType(val type: NoteType) : NoteFilter
+    data class InFolder(val folderId: String) : NoteFilter
+    data class WithTag(val tag: String) : NoteFilter
+    data object Trash : NoteFilter
+}
+
+class NotesRepository(private val db: NotesDatabase) : LocalNoteStore {
+    private val notes = db.notes()
+    private val folders = db.folders()
+
+    fun observe(filter: NoteFilter, query: String): Flow<List<Note>> {
+        val q = escapeLike(query.trim())
+        val flow = when (filter) {
+            NoteFilter.Trash -> notes.observeTrash()
+            NoteFilter.All -> notes.observe(q, null, null, null, false)
+            NoteFilter.Pinned -> notes.observe(q, null, null, null, true)
+            is NoteFilter.OfType -> notes.observe(q, null, filter.type.key, null, false)
+            is NoteFilter.InFolder -> notes.observe(q, filter.folderId, null, null, false)
+            is NoteFilter.WithTag -> notes.observe(q, null, null, filter.tag, false)
+        }
+        return flow.map { list -> list.map { it.toModel() } }
+    }
+
+    fun observeNote(id: String): Flow<Note?> = notes.observeOne(id).map { it?.toModel() }
+
+    fun observeTags(): Flow<List<String>> = notes.observeTagStrings().map { rows ->
+        rows.flatMap { Tags.decode(it) }.groupingBy { it }.eachCount()
+            .entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .map { it.key }
+    }
+
+    fun observeFolders(): Flow<List<Folder>> = folders.observeAll().map { l -> l.map { it.toModel() } }
+
+    suspend fun get(id: String): Note? = notes.get(id)?.toModel()
+
+    suspend fun create(type: NoteType, folderId: String? = null, title: String = "", body: String = "", tags: List<String> = emptyList(), pinned: Boolean = false): Note {
+        val note = Note(type = type, folderId = folderId, title = title, body = body, tags = tags, pinned = pinned)
+        notes.put(note.toEntity())
+        return note
+    }
+
+    /** Saves an edit. Structured types also refresh their readable Markdown copy in the body. */
+    suspend fun save(note: Note) {
+        val withBody = when (note.type) {
+            NoteType.BUDGET -> note.copy(body = Budget.fromJson(note.data).toMarkdown())
+            NoteType.ITINERARY -> note.copy(body = Itinerary.fromJson(note.data).toMarkdown())
+            else -> note
+        }
+        notes.put(withBody.copy(updatedAt = System.currentTimeMillis()).toEntity())
+    }
+
+    suspend fun moveToTrash(id: String) = touch(id) { it.copy(deleted = true) }
+    suspend fun restore(id: String) = touch(id) { it.copy(deleted = false) }
+    suspend fun setPinned(id: String, pinned: Boolean) = touch(id) { it.copy(pinned = pinned) }
+    suspend fun moveToFolder(id: String, folderId: String?) = touch(id) { it.copy(folderId = folderId) }
+    suspend fun deleteForever(id: String) = notes.hardDelete(id)
+    suspend fun emptyTrashOlderThan(cutoff: Long) = notes.purgeTrash(cutoff)
+
+    private suspend fun touch(id: String, change: (Note) -> Note) {
+        val n = get(id) ?: return
+        notes.put(change(n).copy(updatedAt = System.currentTimeMillis()).toEntity())
+    }
+
+    suspend fun createFolder(name: String, parentId: String?): Folder =
+        Folder(name = name.trim(), parentId = parentId).also { folders.put(it.toEntity()) }
+
+    suspend fun renameFolder(id: String, name: String) {
+        folders.get(id)?.let { folders.put(it.copy(name = name.trim())) }
+    }
+
+    /** Deleting a folder keeps its notes: they move to "no folder", and sub-folders move up a level. */
+    suspend fun deleteFolder(id: String) {
+        val f = folders.get(id) ?: return
+        notes.clearFolder(id, System.currentTimeMillis())
+        folders.reparent(id, f.parentId)
+        folders.delete(id)
+    }
+
+    // ---- LocalNoteStore (sync) ----
+    override suspend fun allNotesIncludingDeleted(): List<Note> = notes.all().map { it.toModel() }
+
+    override suspend fun folderPath(folderId: String?): List<Folder> {
+        val out = mutableListOf<Folder>()
+        var id = folderId
+        val seen = mutableSetOf<String>()
+        while (id != null && seen.add(id)) {
+            val f = folders.get(id) ?: break
+            out.add(0, f.toModel())
+            id = f.parentId
+        }
+        return out
+    }
+
+    override suspend fun ensureFolders(path: List<Folder>) {
+        path.forEach { folders.putIfAbsent(it.toEntity()) }
+    }
+
+    override suspend fun putFromSync(note: Note) {
+        // Keep the local recording link; audio files stay on the phone.
+        val existing = notes.get(note.id)
+        notes.put(note.copy(audioFile = existing?.audioFile ?: note.audioFile).toEntity())
+    }
+
+    private fun escapeLike(s: String) = s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+}
+
+class RoomSyncStateStore(private val db: NotesDatabase) : SyncStateStore {
+    override suspend fun get(provider: String): Map<String, SyncRecord> =
+        db.syncState().forProvider(provider).associate { it.noteId to SyncRecord(it.rev, it.syncedUpdatedAt) }
+
+    override suspend fun put(provider: String, noteId: String, record: SyncRecord) =
+        db.syncState().put(SyncStateEntity(provider, noteId, record.rev, record.syncedUpdatedAt))
+}

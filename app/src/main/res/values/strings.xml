@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">QUASAR</string>
+    <string name="quick_note_title">Quick note</string>
+    <string name="quick_note_hint">What\'s on your mind?</string>
+    <string name="urgent">Urgent</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="widget_write">✏️  Write a quick note…</string>
+    <string name="widget_voice">🎙️ Voice</string>
+    <string name="widget_list">☑️ List</string>
+    <string name="widget_no_urgent">Nothing urgent</string>
+    <plurals name="widget_urgent_count">
+        <item quantity="one">%d urgent note</item>
+        <item quantity="other">%d urgent notes</item>
+    </plurals>
+    <string name="widget_description">Jot something down in one tap</string>
+</resources>
