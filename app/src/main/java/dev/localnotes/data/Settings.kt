@@ -25,39 +25,28 @@ data class AppSettings(
     val solid: Boolean = false,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val aiVendor: AiVendor = AiVendor.CLAUDE,
-    val openAiModel: String = AiVendor.OPENAI.defaultModel,
-    val geminiModel: String = AiVendor.GEMINI.defaultModel,
-    val claudeModel: String = AiVendor.CLAUDE.defaultModel,
     val githubOwner: String = "",
     val githubRepo: String = "",
     val githubBranch: String = "main",
     val githubFolder: String = "notes",
     val supabaseUrl: String = "",
     val supabaseTable: String = "notes_sync",
-    /** A folder picked with Android's file picker: Google Drive or a local folder. */
+    /** Where password-locked backups go: a folder in Google Drive or on the phone. */
+    val backupUri: String = "",
+    val backupLabel: String = "",
+    val lastBackup: Long = 0,
+    val backupProblem: String = "",
+    /** A folder picked with Android's file picker. Notes are saved there as ordinary, readable files. */
     val folderUri: String = "",
     val folderLabel: String = "",
     val syncOnOpen: Boolean = true,
     val lastSync: Long = 0,
-) {
-    fun model(vendor: AiVendor) = when (vendor) {
-        AiVendor.OPENAI -> openAiModel
-        AiVendor.GEMINI -> geminiModel
-        AiVendor.CLAUDE -> claudeModel
-    }
-}
+)
 
 enum class Secret(val prefKey: String) {
-    OPENAI_KEY("openai_key"), GEMINI_KEY("gemini_key"), CLAUDE_KEY("claude_key"),
-    GITHUB_TOKEN("github_token"), SUPABASE_KEY("supabase_key");
-
-    companion object {
-        fun forVendor(v: AiVendor) = when (v) {
-            AiVendor.OPENAI -> OPENAI_KEY
-            AiVendor.GEMINI -> GEMINI_KEY
-            AiVendor.CLAUDE -> CLAUDE_KEY
-        }
-    }
+    GITHUB_TOKEN("github_token"), SUPABASE_KEY("supabase_key"),
+    /** Made from the backup password; the password itself is never kept. */
+    BACKUP_KEY("backup_key"),
 }
 
 /** Plain settings in SharedPreferences, published as a StateFlow for the UI. */
@@ -75,9 +64,10 @@ class SettingsStore(context: Context) {
             putBoolean("solid", next.solid)
             putString("theme", next.theme.name)
             putString("aiVendor", next.aiVendor.name)
-            putString("openAiModel", next.openAiModel)
-            putString("geminiModel", next.geminiModel)
-            putString("claudeModel", next.claudeModel)
+            putString("backupUri", next.backupUri)
+            putString("backupLabel", next.backupLabel)
+            putLong("lastBackup", next.lastBackup)
+            putString("backupProblem", next.backupProblem)
             putString("githubOwner", next.githubOwner)
             putString("githubRepo", next.githubRepo)
             putString("githubBranch", next.githubBranch)
@@ -100,9 +90,10 @@ class SettingsStore(context: Context) {
             solid = prefs.getBoolean("solid", false),
             theme = runCatching { ThemeMode.valueOf(s("theme", d.theme.name)) }.getOrDefault(d.theme),
             aiVendor = runCatching { AiVendor.valueOf(s("aiVendor", d.aiVendor.name)) }.getOrDefault(d.aiVendor),
-            openAiModel = s("openAiModel", d.openAiModel),
-            geminiModel = s("geminiModel", d.geminiModel),
-            claudeModel = s("claudeModel", d.claudeModel),
+            backupUri = s("backupUri", ""),
+            backupLabel = s("backupLabel", ""),
+            lastBackup = prefs.getLong("lastBackup", 0),
+            backupProblem = s("backupProblem", ""),
             githubOwner = s("githubOwner", ""),
             githubRepo = s("githubRepo", ""),
             githubBranch = s("githubBranch", d.githubBranch),
@@ -118,7 +109,7 @@ class SettingsStore(context: Context) {
 }
 
 /**
- * API keys and tokens, encrypted with a key that lives in Android's hardware-backed keystore
+ * Sync keys and the backup key, encrypted with a key that lives in Android's hardware-backed keystore
  * and never leaves the phone. Excluded from backups by the encryption key itself.
  */
 class SecretStore(context: Context) {

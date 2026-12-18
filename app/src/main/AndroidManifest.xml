@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Only used for sync and AI, and only when you turn them on. -->
+    <!-- Used for sync when you turn it on, and to look for a new version of QUASAR on GitHub. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Only used while you record a voice note. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -9,6 +9,14 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Only used to re-schedule note reminders after you restart the phone. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Only used when you tap Install on a new version of QUASAR. Android asks you again before installing. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Only used when you connect AI or OneDrive, which run in the Termux app with your own sign-ins. -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+    <queries>
+        <package android:name="com.termux" />
+    </queries>
 
     <application
         android:name=".NotesApp"
@@ -77,6 +85,14 @@
                 android:name="android.service.quicksettings.TOGGLEABLE_TILE"
                 android:value="false" />
         </service>
+
+        <receiver
+            android:name=".system.TermuxResultReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".system.UpdateReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".system.ReminderActionReceiver"

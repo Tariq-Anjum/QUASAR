@@ -7,6 +7,7 @@ sourceSets["main"].kotlin.srcDir("../app/src/main/java/dev/localnotes/core")
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
     implementation("org.json:json:20240303")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     testImplementation(kotlin("test"))
 }
 tasks.test { useJUnitPlatform(); testLogging { events("passed", "failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }

@@ -20,8 +20,8 @@ android {
         applicationId = "dev.localnotes"
         minSdk = 34
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         // Voice notes: the speech-to-text engine (whisper.cpp) is built for these phone chips.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
@@ -100,6 +100,7 @@ dependencies {
     implementation(libs.androidx.documentfile)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.backdrop)
+    implementation(libs.bouncycastle) // Argon2id for backup passwords; Android has no built-in one
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.androidx.room.runtime)

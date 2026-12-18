@@ -58,6 +58,15 @@ object NoteReminders {
         manager.createNotificationChannel(channel)
     }
 
+    /** Android doesn't let an app reopen itself after an update, so offer it instead. */
+    fun tellUpdated(context: Context) {
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+        val note = Notification.Builder(context, CHANNEL_ID).setSmallIcon(R.drawable.ic_tile_quick_note)
+            .setContentTitle("QUASAR ${AppUpdate.version(context)} is installed").setContentText("Tap to open.").setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE)).build()
+        context.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID + 1, note)
+    }
+
     suspend fun rescheduleAll(context: Context) {
         val notes = context.app.repo.notesWithDueDate()
         syncAndSchedule(context.applicationContext, notes)

@@ -40,6 +40,7 @@ class SystemEventReceiver : BroadcastReceiver() {
         context.app.scope.launch {
             try {
                 NoteReminders.rescheduleAll(context)
+                if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) NoteReminders.tellUpdated(context)
             } finally {
                 pending.finish()
             }

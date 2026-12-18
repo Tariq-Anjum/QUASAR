@@ -40,7 +40,7 @@ class SyncManager(
         }
         val sbKey = secrets.get(Secret.SUPABASE_KEY)
         if (s.supabaseUrl.isNotBlank() && sbKey.isNotBlank()) {
-            out += SupabaseProvider(s.supabaseUrl.trim(), sbKey, s.supabaseTable.ifBlank { "notes_sync" })
+            out += SupabaseProvider(s.supabaseUrl.trim().let { if ("://" in it) it else "https://$it" }, sbKey, s.supabaseTable.ifBlank { "notes_sync" })
         }
         if (s.folderUri.isNotBlank()) {
             out += FolderSyncProvider(context, Uri.parse(s.folderUri), s.folderLabel)
@@ -49,7 +49,10 @@ class SyncManager(
     }
 
     suspend fun syncAll(): List<SyncResult> = lock.withLock {
-        val providers = configuredProviders()
+        val providers = runCatching { configuredProviders() }.getOrElse { e ->
+            _status.value = SyncStatus.Done(listOf(SyncResult("Supabase", errors = listOf(e.message.orEmpty()))), System.currentTimeMillis())
+            return emptyList()
+        }
         if (providers.isEmpty()) return emptyList()
         _status.value = SyncStatus.Running
         val results = providers.map { p ->

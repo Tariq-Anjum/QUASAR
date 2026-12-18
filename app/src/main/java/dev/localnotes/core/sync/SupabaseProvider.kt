@@ -5,26 +5,25 @@ import org.json.JSONObject
 import java.net.URLEncoder
 
 /**
- * Syncs notes into a Supabase table (for example the one OB1 reads), through the PostgREST API.
- * Table layout is in docs/SYNC.md:
- *   id text primary key, content text, rev text, updated_at timestamptz
+ * Syncs notes into one table of the user's own Supabase project, through its REST API.
+ * [SETUP] makes that table. With row-level security on and no rules, only the secret key can reach it.
  */
 class SupabaseProvider(
     baseUrl: String,
     private val apiKey: String,
     private val table: String = "notes_sync",
-    /** A signed-in user's JWT when row-level security is on; otherwise the API key is used. */
-    private val accessToken: String? = null,
 ) : SyncProvider {
+    init { require(baseUrl.startsWith("https://")) { "The Supabase address must start with https://" } }
+
     private val base = baseUrl.trimEnd('/')
     override val key = "supabase:$base/$table"
-    override val displayName = "OB1 (Supabase)"
+    override val displayName = "Supabase"
     private val rest = "$base/rest/v1/$table"
 
     private fun headers(extra: Map<String, String> = emptyMap()) = mapOf(
         "apikey" to apiKey,
-        "Authorization" to "Bearer ${accessToken ?: apiKey}",
-    ) + extra
+        "User-Agent" to "QUASAR", // Supabase refuses secret keys from anything that looks like a browser
+    ) + (if (apiKey.startsWith("eyJ")) mapOf("Authorization" to "Bearer $apiKey") else emptyMap()) + extra // only the older keys are sign-in tokens
 
     override suspend fun list(): Map<String, String> {
         val out = mutableMapOf<String, String>()
@@ -61,5 +60,19 @@ class SupabaseProvider(
             JSONArray().put(row).toString(),
         )
         return rev
+    }
+
+    companion object {
+        val SETUP = """
+            create table if not exists notes_sync (
+              id text primary key,
+              content text,
+              rev text,
+              updated_at timestamptz default now()
+            );
+            alter table notes_sync enable row level security;
+            revoke all on notes_sync from anon, authenticated;
+            grant select, insert, update, delete on notes_sync to service_role;
+        """.trimIndent()
     }
 }

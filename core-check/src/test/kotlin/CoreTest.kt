@@ -2,6 +2,11 @@ import dev.localnotes.core.content.*
 import dev.localnotes.core.model.*
 import dev.localnotes.core.sync.*
 import dev.localnotes.core.ai.AiPrompts
+import dev.localnotes.core.backup.*
+import dev.localnotes.core.docs.*
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.runBlocking
 import kotlin.test.*
 
@@ -161,5 +166,83 @@ class CoreTest {
         assertEquals("deep-work", Tags.normalize("  #Deep Work "))
         assertEquals(listOf("a", "b"), Tags.decode(Tags.encode(listOf("a", "b"))))
         assertEquals(listOf("work", "ideas"), AiPrompts.parseTags("#Work, ideas"))
+    }
+
+    private val key by lazy { BackupFile.newKey("correct horse") }
+    private fun lock(data: ByteArray) = ByteArrayOutputStream().also { o -> BackupFile.encrypt(key, o).use { it.write(data) } }.toByteArray()
+    private fun open(file: ByteArray, password: String = "correct horse") = BackupFile.decrypt(password, file.inputStream()).use { it.readBytes() }
+
+    @Test fun backupOpensOnlyWithItsPassword() {
+        for (size in listOf(0, 1, 65_535, 65_536, 65_537, 200_000)) {
+            val data = ByteArray(size) { (it * 31).toByte() }
+            assertContentEquals(data, open(lock(data)), "size $size")
+        }
+        val file = lock("my secret note".toByteArray())
+        assertFalse(String(file, Charsets.ISO_8859_1).contains("secret"))
+        assertFailsWith<BackupError> { open(file, "wrong horse") }
+        assertFalse(lock(ByteArray(9)).contentEquals(lock(ByteArray(9))), "two backups never look the same")
+    }
+
+    @Test fun backupRefusesAnyChange() {
+        val piece = 65_536 + 16
+        val file = lock(ByteArray(150_000) { 7 })
+        val header = file.size - 150_000 - 3 * 16
+        assertEquals(68, header)
+        for (at in listOf(10, 40, 67, header, header + piece + 5, file.size - 1)) {
+            val bad = file.copyOf().also { it[at] = (it[at].toInt() xor 1).toByte() }
+            assertFailsWith<BackupError>("byte $at") { open(bad) }
+        }
+        assertFailsWith<BackupError>("cut at a piece") { open(file.copyOf(header + piece)) }
+        assertFailsWith<BackupError>("cut to the header") { open(file.copyOf(header)) }
+        assertFailsWith<BackupError>("extra") { open(file + 0) }
+        val swapped = file.copyOfRange(0, header) + file.copyOfRange(header + piece, header + 2 * piece) +
+            file.copyOfRange(header, header + piece) + file.copyOfRange(header + 2 * piece, file.size)
+        assertFailsWith<BackupError>("pieces swapped") { open(swapped) }
+        val greedy = file.copyOf().also { it[24] = 0x7f } // asks for terabytes of memory
+        assertFailsWith<BackupError> { open(greedy) }
+        assertFailsWith<BackupError> { open("hello".toByteArray()) }
+    }
+
+    @Test fun restoreNeverLosesOrDoublesNotes() = runBlocking {
+        val here = mutableMapOf<String, Note>()
+        suspend fun restore(n: Note, now: Long = 99) = RestorePlan.toSave(n, now) { here[it] }?.also { here[it.id] = it }
+        val n = Note(id = "11111111-aaaa", title = "Rent", body = "pay", createdAt = 1, updatedAt = 5)
+        assertEquals(n, restore(n))
+        assertNull(restore(n), "already here")
+        here[n.id] = n.copy(updatedAt = 50)
+        assertNull(restore(n), "only the time differs")
+        here[n.id] = n.copy(body = "pay twice", updatedAt = 50)
+        val copy = restore(n)!!
+        assertEquals("Rent (from backup)", copy.title)
+        assertEquals("pay twice", here[n.id]!!.body)
+        assertNull(restore(n), "second restore adds nothing")
+        here[n.id] = n.copy(title = "", body = "", deleted = true, updatedAt = 60) // deleted forever, marker kept for sync
+        assertEquals(n.copy(updatedAt = 99), restore(n))
+    }
+
+    private fun zip(vararg files: Pair<String, String>) = ByteArrayOutputStream().also { o ->
+        ZipOutputStream(o).use { z -> files.forEach { (n, t) -> z.putNextEntry(ZipEntry(n)); z.write(t.toByteArray()) } }
+    }.toByteArray()
+
+    @Test fun readsOfficeFiles() {
+        val w = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
+        assertEquals("Hello world\nसरा & more", DocText.extract("A.DOCX", zip("word/document.xml" to
+            "<w:document $w><w:body><w:p><w:r><w:t>Hello </w:t></w:r><w:r><w:t>world</w:t></w:r></w:p><w:p><w:r><w:t>सरा &amp; more</w:t></w:r></w:p></w:body></w:document>")))
+        val s = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
+        assertEquals("Name |  | 42", DocText.extract("b.xlsx", zip(
+            "xl/worksheets/sheet1.xml" to "<worksheet $s><sheetData><row><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"C1\"><v>42</v></c></row></sheetData></worksheet>",
+            "xl/sharedStrings.xml" to "<sst $s><si><t>Name</t></si></sst>")))
+        assertFailsWith<DocError> { DocText.extract("c.docx", "not a zip".toByteArray()) }
+        assertFailsWith<DocError> { DocText.extract("d.exe", ByteArray(4)) }
+        val sneaky = "<!DOCTYPE d [<!ENTITY x SYSTEM \"file:///etc/hostname\">]><w:document $w><w:p><w:t>a&x;b</w:t></w:p></w:document>"
+        assertEquals("ab", DocText.extract("e.docx", zip("word/document.xml" to sneaky)))
+    }
+
+    @Test fun aiTextFits() {
+        val long = "क".repeat(50_000) // three bytes each
+        val cut = AiPrompts.fit(long)
+        assertTrue(cut.toByteArray().size <= AiPrompts.MOST_BYTES && long.startsWith(cut) && cut.isNotEmpty())
+        AiPrompts.full("Summarize", cut)
+        assertFailsWith<IllegalArgumentException> { AiPrompts.full("Summarize", long) }
     }
 }
