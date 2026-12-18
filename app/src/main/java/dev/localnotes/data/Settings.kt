@@ -16,7 +16,13 @@ import javax.crypto.spec.GCMParameterSpec
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+enum class GlassMood(val label: String) {
+    AURORA("Aurora"), BLOOM("Bloom"), MIST("Mist"), MONO("Mono"), WALLPAPER("My wallpaper")
+}
+
 data class AppSettings(
+    val mood: GlassMood = GlassMood.AURORA,
+    val solid: Boolean = false,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val aiVendor: AiVendor = AiVendor.CLAUDE,
     val openAiModel: String = AiVendor.OPENAI.defaultModel,
@@ -65,6 +71,8 @@ class SettingsStore(context: Context) {
     fun update(change: (AppSettings) -> AppSettings) {
         val next = change(_state.value)
         prefs.edit().apply {
+            putString("mood", next.mood.name)
+            putBoolean("solid", next.solid)
             putString("theme", next.theme.name)
             putString("aiVendor", next.aiVendor.name)
             putString("openAiModel", next.openAiModel)
@@ -88,6 +96,8 @@ class SettingsStore(context: Context) {
         val d = AppSettings()
         fun s(k: String, def: String) = prefs.getString(k, def) ?: def
         return AppSettings(
+            mood = GlassMood.entries.find { it.name == s("mood", d.mood.name) } ?: d.mood,
+            solid = prefs.getBoolean("solid", false),
             theme = runCatching { ThemeMode.valueOf(s("theme", d.theme.name)) }.getOrDefault(d.theme),
             aiVendor = runCatching { AiVendor.valueOf(s("aiVendor", d.aiVendor.name)) }.getOrDefault(d.aiVendor),
             openAiModel = s("openAiModel", d.openAiModel),
