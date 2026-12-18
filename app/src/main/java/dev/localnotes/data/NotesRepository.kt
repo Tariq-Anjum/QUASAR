@@ -135,6 +135,11 @@ class NotesRepository(private val db: NotesDatabase) : LocalNoteStore {
     }
 
     private fun escapeLike(s: String) = s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+    suspend fun notesWithDueDate(): List<Note> = notes.withDueDate().map { it.toModel() }
+
+    fun observeNotesWithDueDate(): Flow<List<Note>> =
+        notes.observeWithDueDate().map { list -> list.map { it.toModel() } }
 }
 
 class RoomSyncStateStore(private val db: NotesDatabase) : SyncStateStore {

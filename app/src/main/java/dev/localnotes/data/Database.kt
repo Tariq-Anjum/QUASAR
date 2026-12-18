@@ -129,6 +129,12 @@ interface NoteDao {
 
     @Query("SELECT id FROM notes WHERE deleted = 1 AND updatedAt < :cutoff AND (title != '' OR body != '' OR data != '' OR audioFile IS NOT NULL)")
     suspend fun oldTrash(cutoff: Long): List<String>
+
+    @Query("SELECT * FROM notes WHERE deleted = 0 AND dueAt IS NOT NULL")
+    suspend fun withDueDate(): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE deleted = 0 AND dueAt IS NOT NULL")
+    fun observeWithDueDate(): Flow<List<NoteEntity>>
 }
 
 @Dao

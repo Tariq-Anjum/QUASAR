@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Allowlist only: secrets.xml, reminder_state.xml, files/models, and files/audio remain excluded. -->
+    <include domain="database" path="." />
+    <include domain="sharedpref" path="settings.xml" />
+</full-backup-content>
