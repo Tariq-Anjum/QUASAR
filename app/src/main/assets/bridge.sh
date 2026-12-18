@@ -39,14 +39,14 @@ ask() {
     chatgpt)
       command -v codex > /dev/null || fail NOT_INSTALLED
       codex login status >/dev/null 2>&1 || fail SIGN_IN
-      codex exec -c web_search=disabled -c 'mcp_servers={}' --disable multi_agent_v2 \
+      codex exec -c web_search=disabled -c 'mcp_servers={}' --disable multi_agent --disable multi_agent_v2 --disable view_image \
         --disable shell_tool --disable unified_exec --disable apps --disable browser_use --disable computer_use \
         --skip-git-repo-check --ephemeral --ignore-user-config --ignore-rules --sandbox read-only --color never \
         -o ../out - < ../in > /dev/null 2> ../err ;;
     gemini)
       command -v agy > /dev/null || fail NOT_INSTALLED
       agy login --status >/dev/null 2>&1 || fail SIGN_IN
-      agy --no-server --sandbox --disable-slash-commands --settings '{"permissions":{"allow":[],"deny":["command(*)","read_file(*)","write_file(*)","read_url(*)","execute_url(*)","download_url(*)","mcp(*)"]},"allowNonWorkspaceAccess":false}' \
+      agy --no-server --sandbox --disable-slash-commands --settings '{"permissions":{"allow":[],"deny":["command(*)","unsandboxed(*)","read_file(*)","write_file(*)","read_url(*)","execute_url(*)","download_url(*)","mcp(*)"]},"allowNonWorkspaceAccess":false}' \
         -p="$(cat ../in)" < /dev/null > ../out 2> ../err ;;
     *) fail BAD_REQUEST ;;
   esac 3>&-
