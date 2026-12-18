@@ -1,19 +1,38 @@
 package dev.localnotes
 
+import android.app.Application
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
+import androidx.core.net.toUri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -21,13 +40,73 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.localnotes.core.model.NoteType
 import dev.localnotes.data.NoteFilter
+import dev.localnotes.system.AppUpdate
 import dev.localnotes.system.NoteReminders
+import dev.localnotes.ui.components.GlassDialog
+import dev.localnotes.ui.docs.DocsScreen
 import dev.localnotes.ui.editor.EditorScreen
 import dev.localnotes.ui.home.HomeScreen
 import dev.localnotes.ui.home.HomeViewModel
 import dev.localnotes.ui.settings.SettingsScreen
 import dev.localnotes.ui.theme.GlassTheme
+import dev.localnotes.ui.theme.LocalGlass
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed interface UpdateInstallUi {
+    data object Idle : UpdateInstallUi
+    data object Installing : UpdateInstallUi
+    data class Failed(val message: String) : UpdateInstallUi
+}
+
+class UpdateViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application.app
+
+    private val _installUi = MutableStateFlow<UpdateInstallUi>(UpdateInstallUi.Idle)
+    val installUi: StateFlow<UpdateInstallUi> = _installUi
+
+    private val _needsPermissionHint = MutableStateFlow(false)
+    val needsPermissionHint: StateFlow<Boolean> = _needsPermissionHint
+
+    private var installJob: Job? = null
+
+    fun startInstall() {
+        if (_installUi.value == UpdateInstallUi.Installing) return
+        _needsPermissionHint.value = false
+        _installUi.value = UpdateInstallUi.Installing
+        installJob = viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { AppUpdate.install(app) }
+                _installUi.value = UpdateInstallUi.Idle
+                app.update.value = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _installUi.value = UpdateInstallUi.Failed(e.message ?: "Couldn't install the update.")
+            }
+        }
+    }
+
+    fun showPermissionHint() {
+        _needsPermissionHint.value = true
+    }
+
+    fun refreshPermissionHint(canInstall: Boolean) {
+        if (canInstall) _needsPermissionHint.value = false
+    }
+
+    fun dismiss() {
+        installJob?.cancel()
+        _installUi.value = UpdateInstallUi.Idle
+        _needsPermissionHint.value = false
+        app.update.value = null
+    }
+}
 
 class MainActivity : ComponentActivity() {
     /** Something to open once the screen is ready: a note id, or a filter. */
@@ -39,6 +118,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent) // not again after the screen turns
         setContent {
             val settings by app.settings.state.collectAsState()
+            val updateRelease by app.update.collectAsState()
             GlassTheme(settings) {
                 val nav = rememberNavController()
                 AppNav(nav)
@@ -49,6 +129,9 @@ class MainActivity : ComponentActivity() {
                         else -> Unit
                     }
                     if (p is Pending.Open) pending.value = null
+                }
+                updateRelease?.let { release ->
+                    UpdateDialog(release)
                 }
             }
         }
@@ -82,7 +165,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AppNav(nav: NavHostController) {
         val home: HomeViewModel = viewModel()
-        NavHost(nav, startDestination = "home",
+        NavHost(
+            nav,
+            startDestination = "home",
             enterTransition = { fadeIn(tween(180)) },
             exitTransition = { fadeOut(tween(120)) },
         ) {
@@ -91,17 +176,97 @@ class MainActivity : ComponentActivity() {
                     vm = home,
                     onOpen = { id -> nav.navigate("note/$id") },
                     onSettings = { nav.navigate("settings") },
+                    onDocs = { nav.navigate("docs") },
                     startFilter = (pending.value as? Pending.Filter)?.filter,
                 )
             }
             composable("note/{id}") {
-                EditorScreen(onBack = { nav.popBackStack() }, onDeleted = { id ->
-                    home.deleted.trySend(id)
-                    nav.popBackStack()
-                })
+                EditorScreen(
+                    onBack = { nav.popBackStack() },
+                    onDeleted = { id ->
+                        home.deleted.trySend(id)
+                        nav.popBackStack()
+                    },
+                )
+            }
+            composable("docs") {
+                DocsScreen(
+                    onBack = { nav.popBackStack() },
+                    onOpenNote = { id -> nav.navigate("note/$id") },
+                    onOpenSettings = { nav.navigate("settings") },
+                )
             }
             composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
         }
+    }
+
+    @Composable
+    private fun UpdateDialog(release: AppUpdate.Release, vm: UpdateViewModel = viewModel()) {
+        val installUi by vm.installUi.collectAsState()
+        val needsPermissionHint by vm.needsPermissionHint.collectAsState()
+        val installing = installUi == UpdateInstallUi.Installing
+
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+            vm.refreshPermissionHint(packageManager.canRequestPackageInstalls())
+        }
+
+        GlassDialog(
+            onDismissRequest = { if (!installing) vm.dismiss() },
+            properties = DialogProperties(dismissOnBackPress = !installing, dismissOnClickOutside = !installing),
+            title = { Text("Update available") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val sizeText = if (release.size >= 1024 * 1024) " · ${release.size / (1024 * 1024)} MB" else ""
+                    Text("Version ${release.version}$sizeText", style = MaterialTheme.typography.titleMedium)
+                    if (release.notes.isNotBlank()) {
+                        Text(release.notes, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (needsPermissionHint) {
+                        Text(
+                            "Allow QUASAR to install apps on that screen, then come back and tap Install again.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalGlass.current.muted,
+                        )
+                    }
+                    when (val ui = installUi) {
+                        UpdateInstallUi.Idle -> Unit
+                        UpdateInstallUi.Installing -> Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Text("Downloading update…", style = MaterialTheme.typography.bodySmall)
+                        }
+                        is UpdateInstallUi.Failed -> Text(
+                            ui.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalGlass.current.danger,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !installing,
+                    onClick = {
+                        if (packageManager.canRequestPackageInstalls()) {
+                            vm.startInstall()
+                        } else {
+                            vm.showPermissionHint()
+                            startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    "package:$packageName".toUri(),
+                                ),
+                            )
+                        }
+                    },
+                ) { Text("Install") }
+            },
+            dismissButton = {
+                TextButton(onClick = vm::dismiss) { Text("Later") }
+            },
+        )
     }
 
     sealed interface Pending {

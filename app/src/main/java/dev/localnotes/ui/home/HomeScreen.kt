@@ -47,6 +47,7 @@ private enum class Sheet { NEW, BROWSE }
 fun HomeScreen(
     onOpen: (String) -> Unit,
     onSettings: () -> Unit,
+    onDocs: () -> Unit = {},
     startFilter: NoteFilter? = null,
     vm: HomeViewModel,
 ) {
@@ -150,6 +151,7 @@ fun HomeScreen(
                         sheet = null
                         scope.launch { onOpen(vm.newNote(type)) }
                     } else Browse(filter, folders, tags, ::pick,
+                        { sheet = null; onDocs() },
                         { folderDialog = FolderDialog.New(null) }, { folderDialog = FolderDialog.Edit(it) })
                 }
                 Box(Modifier.align(Alignment.CenterHorizontally)) {
@@ -352,7 +354,7 @@ private fun Preview(note: Note) {
 @Composable
 private fun Browse(
     filter: NoteFilter, folders: List<Folder>, tags: List<String>,
-    onPick: (NoteFilter) -> Unit, onNewFolder: () -> Unit, onFolderMenu: (Folder) -> Unit,
+    onPick: (NoteFilter) -> Unit, onDocs: () -> Unit, onNewFolder: () -> Unit, onFolderMenu: (Folder) -> Unit,
 ) {
     @Composable
     fun Destination(f: NoteFilter, image: ImageVector, level: Int = 0, extra: @Composable () -> Unit = {}) {
@@ -370,6 +372,16 @@ private fun Browse(
         }
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).glass(Tile).press(onDocs).padding(12.dp),
+                Arrangement.spacedBy(12.dp),
+                Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.Description, null)
+                Text("Documents")
+            }
+        }
         item { Destination(NoteFilter.Trash, Icons.Outlined.Delete) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
