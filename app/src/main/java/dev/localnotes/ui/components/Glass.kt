@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -105,8 +106,9 @@ fun GlassDialog(
     onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit,
     title: @Composable () -> Unit, text: @Composable () -> Unit,
     dismissButton: @Composable () -> Unit = {},
+    properties: DialogProperties = DialogProperties(),
 ) {
-    Dialog(onDismissRequest) {
+    Dialog(onDismissRequest, properties = properties) {
         Column(Modifier.imePadding().clip(Bar).wallpaper().glass(Bar)
             .verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             ProvideTextStyle(MaterialTheme.typography.headlineSmall, title)
