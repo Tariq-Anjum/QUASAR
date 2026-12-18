@@ -8,11 +8,10 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
@@ -22,6 +21,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 open class TermuxError(message: String) : IOException(message)
 class SignInNeeded : TermuxError("Sign in first: Settings, then Connections.")
@@ -43,7 +43,11 @@ class Termux(private val context: Context) {
     private val script by lazy { context.assets.open("bridge.sh").bufferedReader().use { it.readText() } }
 
     suspend fun text(request: String, what: String = "", input: String = "", seconds: Int = 60): String =
-        run(request, what, input, seconds) { it.readBytes().toString(Charsets.UTF_8) }
+        run(request, what, input, seconds) {
+            val bytes = it.readNBytes(MAX_TEXT + 1)
+            if (bytes.size > MAX_TEXT) throw TermuxError("The answer is too large to open here.")
+            bytes.toString(Charsets.UTF_8)
+        }
 
     /** [read] gets the answer as it arrives; its result counts only if Termux also says the request went well. */
     suspend fun <T> run(request: String, what: String, input: String, seconds: Int, read: (InputStream) -> T): T = withContext(Dispatchers.IO) {
@@ -55,25 +59,30 @@ class Termux(private val context: Context) {
         val pass = ByteArray(16).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
         val id = ids.incrementAndGet()
         val done = CompletableDeferred<Bundle>().also { waiting[id] = it }
+        val result = resultIntent(id)
         try {
-            ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { server ->
+            ServerSocket(0, 16, InetAddress.getByName("127.0.0.1")).use { server ->
+                val active = AtomicReference<Socket?>()
                 coroutineScope {
-                    var line: Socket? = null
-                    val answer = async { runCatching { accept(server, pass).let { line = it; read(it.getInputStream()) } } }
+                    val answer = async {
+                        runCatching { accept(server, active, pass).use { read(it.getInputStream()) } }
+                    }
                     try {
-                        start(arrayOf(server.localPort.toString(), pass, request, what), input, result = resultIntent(id))
-                        problem(withTimeout(seconds * 1000L) { done.await() })?.let { throw it }
-                        withTimeout(30_000) { answer.await() }.getOrThrow()
-                    } finally { // a waiting socket only lets go when it is closed
+                        val received = withTimeoutOrNull(seconds * 1000L) {
+                            start(arrayOf(server.localPort.toString(), pass, request, what), input, result, seconds)
+                            problem(done.await())?.let { throw it }
+                            answer.await()
+                        } ?: throw TermuxError("That took too long. Check your internet and try again.")
+                        received.getOrThrow()
+                    } finally {
                         server.close()
-                        line?.close()
+                        active.getAndSet(null)?.close()
                     }
                 }
             }
-        } catch (_: TimeoutCancellationException) {
-            throw TermuxError("That took too long. Check your internet and try again.")
         } finally {
             waiting.remove(id)
+            result.cancel()
         }
     }
 
@@ -88,17 +97,23 @@ class Termux(private val context: Context) {
         val said = result.getString("stderr").orEmpty().trim()
         return when {
             "allow-external-apps" in refused -> TermuxError("Termux doesn't let other apps in yet. Run the setup line in Settings, then Connections.")
-            result.getInt("err", -1) != -1 -> TermuxError(refused.take(300).ifBlank { "Termux couldn't start." })
+            result.getInt("err", -1) != -1 -> TermuxError("Termux couldn't start. Open it once and try again.")
             result.getInt("exitCode", 1) == 0 -> null
-            said.endsWith("SIGN_IN") -> SignInNeeded()
-            else -> TermuxError(said.takeLast(300).ifBlank { "Termux gave no answer." })
+            said == "SIGN_IN" -> SignInNeeded()
+            said == "NOT_INSTALLED" -> TermuxError("This tool isn't installed in Termux. Run the setup line in Connections.")
+            said == "NO_SPACE" -> TermuxError("There's no room for the answer on this phone.")
+            result.getInt("exitCode") == 124 -> TermuxError("That took too long. Check your internet and try again.")
+            else -> TermuxError("The tool couldn't answer. Check your connection and try again.")
         }
     }
 
-    private fun start(args: Array<String>, input: String, result: PendingIntent?) {
+    private fun start(args: Array<String>, input: String, result: PendingIntent?, seconds: Int = 0) {
+        val bash = "$BIN/bash"
+        val command = arrayOf("-c", script, "quasar") + args
+        val arguments = if (result == null) command else arrayOf("-k", "2s", "${seconds}s", bash) + command
         val intent = Intent("com.termux.RUN_COMMAND").setClassName(PACKAGE, "com.termux.app.RunCommandService")
-            .putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
-            .putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", script, "quasar") + args)
+            .putExtra("com.termux.RUN_COMMAND_PATH", if (result == null) bash else "$BIN/timeout")
+            .putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arguments)
             .putExtra("com.termux.RUN_COMMAND_BACKGROUND", result != null)
             .putExtra("com.termux.RUN_COMMAND_COMMAND_LABEL", "QUASAR")
         if (result != null) intent.putExtra("com.termux.RUN_COMMAND_STDIN", input).putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", result)
@@ -116,22 +131,41 @@ class Termux(private val context: Context) {
     )
 
     /** Another app could knock on this port too; only the one that knows the pass is let in. */
-    private fun accept(server: ServerSocket, pass: String): Socket {
+    private fun accept(server: ServerSocket, active: AtomicReference<Socket?>, pass: String): Socket {
+        val expected = "$pass\n".toByteArray()
         while (true) {
-            val socket: Socket = server.accept()
+            val socket = server.accept()
+            active.set(socket)
+            if (server.isClosed) {
+                socket.close()
+                throw IOException("Request ended")
+            }
             val ok = runCatching {
-                socket.soTimeout = 3_000
-                val first = ByteArray(pass.length + 1)
-                var n = 0
-                while (n < first.size) { val r = socket.getInputStream().read(first, n, first.size - n); if (r < 0) break; n += r }
-                MessageDigest.isEqual(first, "$pass\n".toByteArray())
+                // A slow or unauthenticated peer gets only a short turn on the port.
+                val deadline = System.nanoTime() + 250_000_000L
+                val input = socket.getInputStream()
+                val first = ByteArray(expected.size)
+                for (i in first.indices) {
+                    val left = (deadline - System.nanoTime()) / 1_000_000
+                    if (left <= 0) return@runCatching false
+                    socket.soTimeout = left.toInt()
+                    val value = input.read()
+                    if (value < 0) return@runCatching false
+                    first[i] = value.toByte()
+                }
+                MessageDigest.isEqual(first, expected)
             }.getOrDefault(false)
-            if (ok) { socket.soTimeout = 0; return socket }
+            if (ok) {
+                socket.soTimeout = 0
+                return socket
+            }
             socket.close()
         }
     }
 
     companion object {
+        private const val BIN = "/data/data/com.termux/files/usr/bin"
+        private const val MAX_TEXT = 4_000_000
         const val PACKAGE = "com.termux"
         const val PERMISSION = "com.termux.permission.RUN_COMMAND"
         internal const val EXTRA_ID = "id"

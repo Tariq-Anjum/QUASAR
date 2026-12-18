@@ -11,14 +11,16 @@ step "Letting QUASAR use Termux"
 # Termux still asks for its own permission per app; this only makes asking possible.
 mkdir -p ~/.termux
 touch ~/.termux/termux.properties
-sed -i '/^ *allow-external-apps *=/d' ~/.termux/termux.properties
+sed -i '/^[[:space:]]*allow-external-apps[[:space:]]*=/d' ~/.termux/termux.properties
 echo "allow-external-apps = true" >> ~/.termux/termux.properties
 termux-reload-settings || true
 
 step "ChatGPT and OneDrive tools"
-apt-get update -y
-apt-get -y -o Dpkg::Options::=--force-confold upgrade
-apt-get install -y codex rclone proot-distro curl
+if ! command -v codex >/dev/null || ! command -v rclone >/dev/null ||
+   ! command -v proot-distro >/dev/null || ! command -v curl >/dev/null; then
+  apt-get update -y
+  apt-get install -y codex rclone proot-distro curl
+fi
 
 step "Gemini tool"
 command -v agy > /dev/null || curl -fsSL https://antigravity.google/cli/install.sh | bash
