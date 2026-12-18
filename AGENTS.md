@@ -38,7 +38,7 @@ If the build fails, read the error, fix the code, and build again until it works
 
 | Folder | What's in it |
 | --- | --- |
-| `app/src/main/java/dev/localnotes/core/` | Plain Kotlin, no Android. Note model, note formats, sync engine and providers, AI providers. Tested by `core-check/`. |
+| `app/src/main/java/dev/localnotes/core/` | Plain Kotlin, no Android. Note model, note formats, sync engine and providers, AI prompts, backup file format and document reading. Tested by `core-check/`. |
 | `app/src/main/java/dev/localnotes/data/` | Room database, repository, settings, encrypted key store (Android Keystore), folder sync through the Storage Access Framework, sync runner. |
 | `app/src/main/java/dev/localnotes/ui/` | Compose screens: `home/`, `editor/` (one editor per note type in `TypedEditors.kt`), `settings/`, `theme/`, `components/`. |
 | `app/src/main/java/dev/localnotes/voice/` | Recorder (16 kHz mono WAV) and Whisper bridge. The ggml-tiny model (~75 MB) downloads on first use. |
@@ -52,20 +52,19 @@ If the build fails, read the error, fix the code, and build again until it works
 - One `notes` table. Each note has a `type` (text, markdown, checklist, todo, diary, budget, itinerary, voice), a `body`, and for structured types a JSON `data` field. Checklists are stored as Markdown task lines.
 - Deletes are soft (the note goes to the bin for 30 days) so sync can pass deletions on.
 - Sync turns each note into one Markdown file with a front-matter header. Newest change wins; if both sides changed, the other copy is kept as a "(conflict copy)" note. Audio files never sync; their text does.
-- AI keys and sync tokens are encrypted with the Android Keystore and never leave the phone except to the service they belong to.
+- Sync keys and the backup key are encrypted with Android Keystore. AI and OneDrive sign-ins are managed by the tools in Termux.
 
 ## 📏 Rules when changing the code
 
 - Keep the app id `dev.localnotes` and minimum Android 14 (API 34).
 - Never commit keys, tokens, `local.properties`, keystores or the whisper model.
-- Keep the default AI model names in `core/ai/AiProviders.kt` as they are unless the person asks to change them.
 - Run `./test.sh` after any change to `core/`, and add a test for new core logic.
 - Keep everything the person sees (app text, README) in simple, non-technical words.
-- No analytics, ads or tracking. The internet is used only for sync, AI and the one-time model download, and only when the person turns them on.
+- No analytics, ads or tracking. The app checks GitHub for updates. Sync, cloud documents, AI and the speech model download run when the person uses them.
 
 ## 💡 Good next steps
 
 1. Get the first build working on a real phone and fix what breaks.
-2. Make a signed release build and publish it on GitHub Releases, so people can install without building.
+2. The owner can use `scripts/release.sh` to preview a release and add `--yes` when ready to publish.
 3. Add screenshots to the README.
 4. Add a local AI option (for example Ollama on the home network).

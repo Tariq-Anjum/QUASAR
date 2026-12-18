@@ -8,7 +8,7 @@ plugins {
 
 // The signing key lives outside the project. Without it the release build is simply unsigned.
 val signing = Properties().apply {
-    File(System.getProperty("user.home"), ".config/quasar-signing/keystore.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
+    if (!providers.gradleProperty("unsignedRelease").isPresent) File(System.getProperty("user.home"), ".config/quasar-signing/keystore.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
 }
 
 android {
@@ -47,7 +47,8 @@ android {
                 "/META-INF/{AL2.0,LGPL2.1}",
                 "META-INF/DEPENDENCIES",
                 "META-INF/INDEX.LIST",
-                "META-INF/LICENSE*",
+                "META-INF/LICENSE",
+                "META-INF/LICENSE.txt",
                 "META-INF/NOTICE*",
                 "META-INF/versions/9/previous-compilation-data.bin",
             )
