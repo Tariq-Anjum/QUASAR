@@ -13,6 +13,16 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.*
 
 class CoreTest {
+    @Test fun documentReaderKeepsLineBreaksAndWholeCharacters() {
+        val longLine = "x".repeat(1399)
+        val emoji = "🙂"
+        assertEquals(listOf(longLine, "${emoji}end"), DocText.readerChunks("$longLine${emoji}end"))
+        val lines = "$longLine\n\nNext paragraph"
+        val chunks = DocText.readerChunks(lines)
+        assertEquals(listOf("$longLine\n", "\nNext paragraph"), chunks)
+        assertEquals(lines, chunks.joinToString(""))
+    }
+
     @Test fun checklistRoundTrip() {
         val items = Checklist.parse("- [ ] milk\n- [x] eggs\nbread")
         assertEquals(listOf(ChecklistItem("milk"), ChecklistItem("eggs", true), ChecklistItem("bread")), items)

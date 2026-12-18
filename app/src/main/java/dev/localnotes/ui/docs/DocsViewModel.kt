@@ -7,6 +7,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dev.localnotes.app
 import dev.localnotes.core.ai.AiPrompts
+import dev.localnotes.core.docs.DocText
 import dev.localnotes.core.model.NoteType
 import dev.localnotes.data.CloudFile
 import dev.localnotes.data.Doc
@@ -45,8 +46,9 @@ class DocsViewModel(application: Application, private val handle: SavedStateHand
 
     val path: StateFlow<String> = handle.getStateFlow(KEY_PATH, "")
     val query: StateFlow<String> = handle.getStateFlow(KEY_QUERY, "")
-    val searching: StateFlow<Boolean> = handle.getStateFlow(KEY_SEARCHING, false)
-    val question: StateFlow<String> = handle.getStateFlow(KEY_QUESTION, "")
+    val searchWords: StateFlow<String> = handle.getStateFlow(KEY_SEARCH_WORDS, "")
+    private val _question = MutableStateFlow("")
+    val question: StateFlow<String> = _question
 
     private val _oneDrive = MutableStateFlow<OneDriveUi>(OneDriveUi.Loading)
     val oneDrive: StateFlow<OneDriveUi> = _oneDrive
@@ -57,6 +59,12 @@ class DocsViewModel(application: Application, private val handle: SavedStateHand
     private val _aiUi = MutableStateFlow<DocAiUi>(DocAiUi.Idle)
     val aiUi: StateFlow<DocAiUi> = _aiUi
 
+    private val _savingNote = MutableStateFlow(false)
+    val savingNote: StateFlow<Boolean> = _savingNote
+
+    private val _saveError = MutableStateFlow("")
+    val saveError: StateFlow<String> = _saveError
+
     private var oneDriveJob: Job? = null
     private var docJob: Job? = null
     private var aiJob: Job? = null
@@ -66,19 +74,19 @@ class DocsViewModel(application: Application, private val handle: SavedStateHand
     }
 
     fun refreshOneDrive() {
-        if (searching.value && query.value.isNotBlank()) searchOneDrive()
-        else loadFolder(path.value)
+        val words = searchWords.value
+        if (words.isBlank()) loadFolder(path.value) else loadSearch(words)
     }
 
     fun openFolder(folderPath: String) {
         handle[KEY_PATH] = folderPath
-        handle[KEY_SEARCHING] = false
+        handle[KEY_SEARCH_WORDS] = ""
         loadFolder(folderPath)
     }
 
     fun goUp(): Boolean {
-        if (searching.value) {
-            handle[KEY_SEARCHING] = false
+        if (searchWords.value.isNotEmpty()) {
+            handle[KEY_SEARCH_WORDS] = ""
             loadFolder(path.value)
             return true
         }
@@ -96,18 +104,16 @@ class DocsViewModel(application: Application, private val handle: SavedStateHand
     }
 
     fun searchOneDrive() {
-        val q = query.value.trim()
-        if (q.isBlank()) {
-            handle[KEY_SEARCHING] = false
-            loadFolder(path.value)
-            return
-        }
-        handle[KEY_SEARCHING] = true
+        handle[KEY_SEARCH_WORDS] = query.value.trim()
+        refreshOneDrive()
+    }
+
+    private fun loadSearch(words: String) {
         oneDriveJob?.cancel()
         oneDriveJob = viewModelScope.launch {
             _oneDrive.value = OneDriveUi.Loading
             try {
-                val results = app.documents.oneDriveSearch(q)
+                val results = app.documents.oneDriveSearch(words)
                 _oneDrive.value = OneDriveUi.Ready(results)
             } catch (e: CancellationException) {
                 throw e
@@ -139,14 +145,12 @@ class DocsViewModel(application: Application, private val handle: SavedStateHand
     }
 
     fun openLocal(uri: Uri) {
-        docJob?.cancel()
-        aiJob?.cancel()
-        _aiUi.value = DocAiUi.Idle
+        closeDoc()
         docJob = viewModelScope.launch {
             _docUi.value = DocLoadUi.Loading("Opening file…")
             try {
                 val doc = app.documents.open(uri)
-                val chunks = withContext(Dispatchers.Default) { chunkText(doc.text) }
+                val chunks = withContext(Dispatchers.Default) { DocText.readerChunks(doc.text) }
                 _docUi.value = DocLoadUi.Open(doc, chunks)
             } catch (e: CancellationException) {
                 throw e
@@ -157,14 +161,12 @@ class DocsViewModel(application: Application, private val handle: SavedStateHand
     }
 
     fun openOneDrive(file: CloudFile) {
-        docJob?.cancel()
-        aiJob?.cancel()
-        _aiUi.value = DocAiUi.Idle
+        closeDoc()
         docJob = viewModelScope.launch {
             _docUi.value = DocLoadUi.Loading("Opening ${file.name}…")
             try {
                 val doc = app.documents.openOneDrive(file)
-                val chunks = withContext(Dispatchers.Default) { chunkText(doc.text) }
+                val chunks = withContext(Dispatchers.Default) { DocText.readerChunks(doc.text) }
                 _docUi.value = DocLoadUi.Open(doc, chunks)
             } catch (e: CancellationException) {
                 throw e
@@ -179,13 +181,13 @@ class DocsViewModel(application: Application, private val handle: SavedStateHand
 
     fun closeDoc() {
         docJob?.cancel()
-        aiJob?.cancel()
-        _aiUi.value = DocAiUi.Idle
+        dismissAi()
+        _question.value = ""
         _docUi.value = DocLoadUi.Closed
     }
 
     fun updateQuestion(text: String) {
-        handle[KEY_QUESTION] = text
+        _question.value = text
     }
 
     fun summarise() {
@@ -206,6 +208,7 @@ class DocsViewModel(application: Application, private val handle: SavedStateHand
 
     private fun runDocumentAi(title: String, task: String, text: String) {
         aiJob?.cancel()
+        _saveError.value = ""
         aiJob = viewModelScope.launch {
             _aiUi.value = DocAiUi.Working(title)
             try {
@@ -227,12 +230,26 @@ class DocsViewModel(application: Application, private val handle: SavedStateHand
     fun dismissAi() {
         aiJob?.cancel()
         _aiUi.value = DocAiUi.Idle
+        _saveError.value = ""
     }
 
     fun saveAsNote(title: String, body: String, onSaved: (String) -> Unit) {
+        if (_savingNote.value) return
+        val doc = _docUi.value
+        val ai = _aiUi.value
+        _savingNote.value = true
+        _saveError.value = ""
         viewModelScope.launch {
-            val note = app.repo.create(NoteType.TEXT, title = title, body = body)
-            onSaved(note.id)
+            try {
+                val note = app.repo.create(NoteType.TEXT, title = title, body = body)
+                if (_docUi.value === doc && _aiUi.value === ai) onSaved(note.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (_docUi.value === doc && _aiUi.value === ai) _saveError.value = "Couldn't save this note."
+            } finally {
+                _savingNote.value = false
+            }
         }
     }
 
@@ -242,37 +259,6 @@ class DocsViewModel(application: Application, private val handle: SavedStateHand
     private companion object {
         const val KEY_PATH = "path"
         const val KEY_QUERY = "query"
-        const val KEY_SEARCHING = "searching"
-        const val KEY_QUESTION = "question"
+        const val KEY_SEARCH_WORDS = "searchWords"
     }
-}
-
-/** Splits long document text on line boundaries so LazyColumn lays out only visible slices. */
-internal fun chunkText(text: String, maxChunkChars: Int = 1400): List<String> {
-    if (text.isEmpty()) return emptyList()
-    val chunks = mutableListOf<String>()
-    val buf = StringBuilder()
-    for (line in text.split('\n')) {
-        if (buf.isNotEmpty() && buf.length + line.length + 1 > maxChunkChars) {
-            chunks += buf.toString()
-            buf.clear()
-        }
-        if (buf.isNotEmpty()) buf.append('\n')
-        if (line.length <= maxChunkChars) {
-            buf.append(line)
-        } else {
-            var i = 0
-            while (i < line.length) {
-                val end = minOf(i + maxChunkChars, line.length)
-                if (buf.isNotEmpty()) {
-                    chunks += buf.toString()
-                    buf.clear()
-                }
-                chunks += line.substring(i, end)
-                i = end
-            }
-        }
-    }
-    if (buf.isNotEmpty()) chunks += buf.toString()
-    return chunks
 }

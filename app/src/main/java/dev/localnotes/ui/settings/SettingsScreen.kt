@@ -127,6 +127,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
     var restoreUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var termuxDeniedForever by rememberSaveable { mutableStateOf(false) }
     var termuxPermNote by rememberSaveable { mutableStateOf("") }
+    var syncFolderError by rememberSaveable { mutableStateOf("") }
+    var backupFolderError by rememberSaveable { mutableStateOf("") }
     var setupCopied by remember { mutableStateOf(false) }
     var supabaseCopied by remember { mutableStateOf(false) }
 
@@ -155,25 +157,39 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
         }
     }
 
-    val pickSyncFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-        if (uri != null) {
+    fun keepFolder(uri: Uri, onPicked: (String) -> Unit): String =
+        try {
             ctx.contentResolver.takePersistableUriPermission(
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
-            val label = DocumentFile.fromTreeUri(ctx, uri)?.name ?: "Folder"
-            upd { it.copy(folderUri = uri.toString(), folderLabel = label) }
+            onPicked(DocumentFile.fromTreeUri(ctx, uri)?.name ?: "Folder")
+            ""
+        } catch (_: SecurityException) {
+            "QUASAR couldn't get access to that folder. Choose another folder."
+        }
+
+    val pickSyncFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) {
+            syncFolderError = keepFolder(uri) { label ->
+                upd { it.copy(folderUri = uri.toString(), folderLabel = label) }
+            }
         }
     }
 
     val pickBackupFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) {
-            ctx.contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-            val label = DocumentFile.fromTreeUri(ctx, uri)?.name ?: "Folder"
-            upd { it.copy(backupUri = uri.toString(), backupLabel = label, backupProblem = "") }
+            backupFolderError = keepFolder(uri) { label ->
+                vm.clearBackupNotice()
+                upd {
+                    it.copy(
+                        backupUri = uri.toString(),
+                        backupLabel = label,
+                        backupProblem = "",
+                        lastBackup = if (it.backupUri == uri.toString()) it.lastBackup else 0,
+                    )
+                }
+            }
         }
     }
 
@@ -245,23 +261,6 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
                                 ctx.startActivity(Intent(Intent.ACTION_VIEW, TERMUX_URL.toUri()))
                             }) { Text("Get Termux") }
                         }
-                        Text("After installing Termux, open it and run this setup line:", style = MaterialTheme.typography.bodySmall)
-                        SelectionContainer {
-                            Text(
-                                TERMUX_SETUP,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.fillMaxWidth()
-                                    .background(LocalGlass.current.low, RoundedCornerShape(12.dp))
-                                    .padding(12.dp),
-                            )
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
-                            OutlinedButton({
-                                copyText(ctx, "Termux setup command", TERMUX_SETUP)
-                                setupCopied = true
-                            }) { Text(if (setupCopied) "Copied" else "Copy") }
-                        }
                     }
 
                     Termux.State.NOT_ALLOWED -> {
@@ -295,6 +294,21 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
                         }
                     }
                 }
+                Text("To set up the tools, open Termux and run this line.", style = MaterialTheme.typography.bodySmall)
+                SelectionContainer {
+                    Text(
+                        TERMUX_SETUP,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.fillMaxWidth()
+                            .background(LocalGlass.current.low, RoundedCornerShape(12.dp))
+                            .padding(12.dp),
+                    )
+                }
+                OutlinedButton({
+                    copyText(ctx, "Termux setup command", TERMUX_SETUP)
+                    setupCopied = true
+                }) { Text(if (setupCopied) "Copied" else "Copy") }
             }
 
             Section("AI helper", "Uses your own plan, no keys. A note is sent only when you tap an AI button.") {
@@ -313,8 +327,9 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
                     style = MaterialTheme.typography.bodySmall,
                     color = LocalGlass.current.muted,
                 )
+                if (backupFolderError.isNotEmpty()) Text(backupFolderError, color = LocalGlass.current.danger)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton({ pickBackupFolder.launch(null) }) {
+                    OutlinedButton({ pickBackupFolder.launch(null) }, enabled = !backingUp) {
                         Text(if (s.backupUri.isBlank()) "Choose a folder" else "Change folder")
                     }
                     OutlinedButton({
@@ -369,6 +384,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
 
             Section("Phone folder", "Pick a folder on this phone. These copies are ordinary readable files.") {
                 Text(if (s.folderUri.isBlank()) "No folder picked" else "Syncing to: ${s.folderLabel}")
+                if (syncFolderError.isNotEmpty()) Text(syncFolderError, color = LocalGlass.current.danger)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ pickSyncFolder.launch(null) }) { Text(if (s.folderUri.isBlank()) "Pick a folder" else "Change folder") }
                     if (s.folderUri.isNotBlank()) TextButton({ upd { it.copy(folderUri = "", folderLabel = "") } }) { Text("Stop") }

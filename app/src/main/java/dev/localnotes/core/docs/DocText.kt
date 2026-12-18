@@ -21,6 +21,24 @@ object DocText {
     fun canRead(name: String) = extension(name) in TEXT + setOf("docx", "pptx", "xlsx", "pdf")
     fun extension(name: String) = name.substringAfterLast('.', "").lowercase()
 
+    /** Keep the reader's layout slices small without losing any text. */
+    internal fun readerChunks(text: String): List<String> = buildList {
+        var start = 0
+        while (start < text.length) {
+            val limit = minOf(text.length, start + 1400)
+            val end = if (limit == text.length) limit else {
+                val lineEnd = text.substring(start, limit).lastIndexOf('\n')
+                when {
+                    lineEnd >= 0 -> start + lineEnd + 1
+                    text[limit - 1].isHighSurrogate() && text[limit].isLowSurrogate() -> limit - 1
+                    else -> limit
+                }
+            }
+            add(text.substring(start, end))
+            start = end
+        }
+    }
+
     fun extract(name: String, bytes: ByteArray): String = when (extension(name)) {
         in TEXT -> decode(bytes)
         "docx" -> parts(bytes) { it == "word/document.xml" }.values.joinToString("\n") { paragraphs(it) }

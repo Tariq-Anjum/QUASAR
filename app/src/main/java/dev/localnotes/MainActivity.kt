@@ -52,7 +52,6 @@ import dev.localnotes.ui.theme.GlassTheme
 import dev.localnotes.ui.theme.LocalGlass
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -73,17 +72,15 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     private val _needsPermissionHint = MutableStateFlow(false)
     val needsPermissionHint: StateFlow<Boolean> = _needsPermissionHint
 
-    private var installJob: Job? = null
-
-    fun startInstall() {
+    internal fun startInstall(release: AppUpdate.Release) {
         if (_installUi.value == UpdateInstallUi.Installing) return
         _needsPermissionHint.value = false
         _installUi.value = UpdateInstallUi.Installing
-        installJob = viewModelScope.launch {
+        viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { AppUpdate.install(app) }
+                withContext(Dispatchers.IO) { AppUpdate.install(app, release) }
                 _installUi.value = UpdateInstallUi.Idle
-                app.update.value = null
+                app.update.compareAndSet(release, null)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -101,7 +98,7 @@ class UpdateViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun dismiss() {
-        installJob?.cancel()
+        if (_installUi.value == UpdateInstallUi.Installing) return
         _installUi.value = UpdateInstallUi.Idle
         _needsPermissionHint.value = false
         app.update.value = null
@@ -250,7 +247,7 @@ class MainActivity : ComponentActivity() {
                     enabled = !installing,
                     onClick = {
                         if (packageManager.canRequestPackageInstalls()) {
-                            vm.startInstall()
+                            vm.startInstall(release)
                         } else {
                             vm.showPermissionHint()
                             startActivity(
@@ -264,7 +261,7 @@ class MainActivity : ComponentActivity() {
                 ) { Text("Install") }
             },
             dismissButton = {
-                TextButton(onClick = vm::dismiss) { Text("Later") }
+                TextButton(onClick = vm::dismiss, enabled = !installing) { Text("Later") }
             },
         )
     }

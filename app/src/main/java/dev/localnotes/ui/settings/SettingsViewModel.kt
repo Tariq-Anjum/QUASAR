@@ -141,6 +141,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun clearBackupNotice() {
+        _backupNotice.value = ""
+    }
+
     fun resetRestoreDialog() {
         _restoreDialog.value = BackupDialogUi.Idle
     }

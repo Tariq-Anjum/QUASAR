@@ -35,9 +35,6 @@ internal object AppUpdate {
 
     class Release(val version: String, val notes: String, val size: Long, val apkUrl: String, val sumsUrl: String)
 
-    /** The release last offered to the user; install() uses only this one. */
-    @Volatile private var offered: Release? = null
-
     fun version(c: Context): String =
         c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "?"
 
@@ -49,14 +46,12 @@ internal object AppUpdate {
         val release = try {
             JSONObject(text(LATEST))
         } catch (_: NothingThere) {
-            offered = null
             return null
         } catch (_: org.json.JSONException) {
             throw UpdateError("GitHub sent an answer QUASAR couldn't read.")
         }
         val tag = release.optString("tag_name")
         if (release.optBoolean("draft") || release.optBoolean("prerelease") || !newer(tag, version(c))) {
-            offered = null
             return null
         }
         var apk: JSONObject? = null
@@ -76,18 +71,16 @@ internal object AppUpdate {
         if (found.size !in 1..MOST_APK) throw UpdateError("The new app has an unexpected size.")
         githubUrl(found.apkUrl)
         githubUrl(found.sumsUrl)
-        offered = found
         return found
     }
 
     /** Slow. Downloads and checks the offered version, then asks Android to install it. */
-    fun install(c: Context) {
+    fun install(c: Context, release: Release) {
         if (!c.packageManager.canRequestPackageInstalls()) {
             c.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 android.net.Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             throw UpdateError("Allow QUASAR to install updates, then come back and tap Install again.")
         }
-        val release = offered ?: throw UpdateError("Check for updates first")
         val want = UpdateRules.hashFor(text(release.sumsUrl), APK) ?: throw UpdateError("The release lists no checksum for the app")
         val dir = File(c.cacheDir, "update").apply { mkdirs() }
         val apk = File.createTempFile("QUASAR-", ".apk", dir)

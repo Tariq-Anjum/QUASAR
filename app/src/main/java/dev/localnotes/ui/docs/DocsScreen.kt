@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -92,9 +93,12 @@ fun DocsScreen(
     val oneDrive by vm.oneDrive.collectAsState()
     val path by vm.path.collectAsState()
     val query by vm.query.collectAsState()
-    val searching by vm.searching.collectAsState()
+    val searchWords by vm.searchWords.collectAsState()
+    val searching = searchWords.isNotEmpty()
     val question by vm.question.collectAsState()
     val aiUi by vm.aiUi.collectAsState()
+    val savingNote by vm.savingNote.collectAsState()
+    val saveError by vm.saveError.collectAsState()
 
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -119,6 +123,8 @@ fun DocsScreen(
                 chunks = open.chunks,
                 question = question,
                 aiUi = aiUi,
+                savingNote = savingNote,
+                saveError = saveError,
                 snackbar = snackbar,
                 onBack = vm::closeDoc,
                 onQuestionChange = vm::updateQuestion,
@@ -147,7 +153,7 @@ fun DocsScreen(
                 oneDrive = oneDrive,
                 path = path,
                 query = query,
-                searching = searching,
+                searchWords = searchWords,
                 docUi = docUi,
                 onBack = { if (!vm.goUp()) onBack() },
                 onPickFile = { pickDocument.launch(arrayOf("*/*")) },
@@ -169,7 +175,7 @@ private fun DocsBrowser(
     oneDrive: OneDriveUi,
     path: String,
     query: String,
-    searching: Boolean,
+    searchWords: String,
     docUi: DocLoadUi,
     onBack: () -> Unit,
     onPickFile: () -> Unit,
@@ -184,6 +190,7 @@ private fun DocsBrowser(
 ) {
     val focus = LocalFocusManager.current
     val edges = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+    val searching = searchWords.isNotEmpty()
 
     Box(Modifier.fillMaxSize().wallpaper().windowInsetsPadding(edges), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -248,7 +255,7 @@ private fun DocsBrowser(
                                 Text(if (searching) "Back to folder" else "Back", Modifier.padding(start = 6.dp))
                             }
                             Text(
-                                if (searching) "Results for \"$query\"" else "/$path",
+                                if (searching) "Results for \"$searchWords\"" else "/$path",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = LocalGlass.current.muted,
                                 maxLines = 1,
@@ -369,6 +376,8 @@ private fun DocReader(
     chunks: List<String>,
     question: String,
     aiUi: DocAiUi,
+    savingNote: Boolean,
+    saveError: String,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onQuestionChange: (String) -> Unit,
@@ -409,9 +418,10 @@ private fun DocReader(
                 if (chunks.isEmpty()) {
                     item { Text("This document has no text.", color = LocalGlass.current.muted) }
                 } else {
-                    items(chunks) { chunk ->
+                    itemsIndexed(chunks) { index, chunk ->
                         SelectionContainer {
-                            Text(chunk, style = MaterialTheme.typography.bodyLarge)
+                            val text = if (index == chunks.lastIndex) chunk else chunk.removeSuffix("\n")
+                            Text(text, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 }
@@ -428,8 +438,11 @@ private fun DocReader(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = onSaveDocAsNote) { Text("Save as note") }
-                Button(onClick = onSummarise) { Text("Summarise") }
+                OutlinedButton(onClick = onSaveDocAsNote, enabled = !savingNote) { Text("Save as note") }
+                Button(onClick = onSummarise, enabled = !savingNote) { Text("Summarise") }
+            }
+            if (saveError.isNotEmpty() && aiUi == DocAiUi.Idle) {
+                Text(saveError, style = MaterialTheme.typography.bodySmall, color = LocalGlass.current.danger)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextField(
@@ -440,7 +453,7 @@ private fun DocReader(
                     colors = plainField(),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = {
-                        if (question.isNotBlank()) {
+                        if (question.isNotBlank() && !savingNote) {
                             focus.clearFocus()
                             onAsk()
                         }
@@ -449,7 +462,7 @@ private fun DocReader(
                 )
                 IconButton(
                     onClick = { focus.clearFocus(); onAsk() },
-                    enabled = question.isNotBlank(),
+                    enabled = question.isNotBlank() && !savingNote,
                 ) {
                     Icon(Icons.AutoMirrored.Outlined.Send, "Ask")
                 }
@@ -486,10 +499,16 @@ private fun DocReader(
                     SelectionContainer {
                         Text(aiUi.answer, style = MaterialTheme.typography.bodyMedium)
                     }
+                    if (saveError.isNotEmpty()) {
+                        Text(saveError, style = MaterialTheme.typography.bodySmall, color = LocalGlass.current.danger)
+                    }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { onSaveAiAsNote(aiUi.title, aiUi.answer) }) { Text("Save as note") }
+                TextButton(
+                    enabled = !savingNote,
+                    onClick = { onSaveAiAsNote(aiUi.title, aiUi.answer) },
+                ) { Text("Save as note") }
             },
             dismissButton = { TextButton(onClick = onDismissAi) { Text("Close") } },
         )
