@@ -4,6 +4,8 @@ import dev.localnotes.core.sync.*
 import dev.localnotes.core.ai.AiPrompts
 import dev.localnotes.core.backup.*
 import dev.localnotes.core.docs.*
+import dev.localnotes.core.update.UpdateRules
+import java.net.URL
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -200,6 +202,10 @@ class CoreTest {
         assertFailsWith<BackupError>("pieces swapped") { open(swapped) }
         val greedy = file.copyOf().also { it[24] = 0x7f } // asks for terabytes of memory
         assertFailsWith<BackupError> { open(greedy) }
+        val tooMuchMemory = file.copyOf().also { it[25] = 2; it[26] = 0 }
+        assertEquals("This backup is damaged.", assertFailsWith<BackupError> { open(tooMuchMemory) }.message)
+        val tooManyPasses = file.copyOf().also { it[31] = 4 }
+        assertEquals("This backup is damaged.", assertFailsWith<BackupError> { open(tooManyPasses) }.message)
         assertFailsWith<BackupError> { open("hello".toByteArray()) }
     }
 
@@ -216,6 +222,7 @@ class CoreTest {
         assertEquals("Rent (from backup)", copy.title)
         assertEquals("pay twice", here[n.id]!!.body)
         assertNull(restore(n), "second restore adds nothing")
+        assertNull(restore(n.copy(updatedAt = 75)), "resaving unchanged content adds nothing")
         here[n.id] = n.copy(title = "", body = "", deleted = true, updatedAt = 60) // deleted forever, marker kept for sync
         assertEquals(n.copy(updatedAt = 99), restore(n))
     }
@@ -235,7 +242,59 @@ class CoreTest {
         assertFailsWith<DocError> { DocText.extract("c.docx", "not a zip".toByteArray()) }
         assertFailsWith<DocError> { DocText.extract("d.exe", ByteArray(4)) }
         val sneaky = "<!DOCTYPE d [<!ENTITY x SYSTEM \"file:///etc/hostname\">]><w:document $w><w:p><w:t>a&x;b</w:t></w:p></w:document>"
-        assertEquals("ab", DocText.extract("e.docx", zip("word/document.xml" to sneaky)))
+        assertFailsWith<DocError> { DocText.extract("e.docx", zip("word/document.xml" to sneaky)) }
+        val valid = zip("word/document.xml" to "<doc><p><t>test</t></p></doc>")
+        assertFailsWith<DocError> { DocText.extract("cut.docx", valid.copyOf(valid.size - 22)) }
+        val cell = "x".repeat(30_000)
+        val row = "<row>" + (1..100).joinToString("") { "<c t=\"s\"><v>0</v></c>" } + "</row>"
+        val repeated = zip("xl/worksheets/sheet1.xml" to "<worksheet>$row</worksheet>",
+            "xl/sharedStrings.xml" to "<sst><si><t>$cell</t></si></sst>")
+        assertEquals(DocText.MOST_TEXT + 1, DocText.extract("large.xlsx", repeated).length)
+    }
+
+    @Test fun restoreRepairsMissingRecordingsAndKeepsDifferentOnes() = runBlocking {
+        val saved = Note(id = "11111111-aaaa", type = NoteType.VOICE, title = "Voice")
+        val existing = mutableMapOf(saved.id to saved)
+        val audio = mutableMapOf<String, String>()
+        suspend fun restore() = RestorePlan.toSave(saved, 99, "recording", { audio[it.id] }, existing::get)
+        assertEquals(saved.id, restore()?.id, "missing recording uses the original note")
+        audio[saved.id] = "local recording"
+        val copy = assertNotNull(restore())
+        assertNotEquals(saved.id, copy.id)
+        existing[copy.id] = copy
+        audio[copy.id] = "recording"
+        assertNull(restore())
+        assertEquals("local recording", audio[saved.id])
+    }
+
+    @Test fun updaterOnlyChecksTrustedReleasesAndRetriesAfterTwoMinutes() {
+        assertTrue(UpdateRules.canCheck(null, false, 0))
+        assertFalse(UpdateRules.canCheck(0, false, 119_999))
+        assertTrue(UpdateRules.canCheck(0, false, 120_000))
+        assertFalse(UpdateRules.canCheck(0, true, 120_000))
+        assertTrue(UpdateRules.newer("v1.10", "1.9.9"))
+        assertFalse(UpdateRules.newer("v1.1.0", "1.1"))
+        assertFalse(UpdateRules.newer("v1.2-rc", "1.1"))
+        assertEquals("New version\nUpdated notes", UpdateRules.notes("# New version\r\n- Updated notes"))
+        val hash = "AB".repeat(32)
+        assertEquals(hash.lowercase(), UpdateRules.hashFor("$hash  *QUASAR.apk", "QUASAR.apk"))
+        assertNull(UpdateRules.hashFor("$hash  OTHER.apk", "QUASAR.apk"))
+        assertTrue(UpdateRules.trusted(URL("https://release-assets.githubusercontent.com/file")))
+        for (url in listOf("http://github.com", "https://github.com.bad.example", "https://github.com:8080", "https://name@github.com")) {
+            assertFalse(UpdateRules.trusted(URL(url)), url)
+        }
+    }
+
+    @Test fun supabaseUsesTheRightHeadersAndRejectsBadAddresses() {
+        val project = "https://example.supabase.co"
+        val old = SupabaseProvider(project, "eyJ-example").headers()
+        assertEquals("Bearer eyJ-example", old["Authorization"])
+        assertEquals("eyJ-example", old["apikey"])
+        val current = SupabaseProvider(project, "sb_secret_example").headers()
+        assertEquals("sb_secret_example", current["apikey"])
+        assertFalse(current.containsKey("Authorization"))
+        assertFailsWith<IllegalArgumentException> { SupabaseProvider("$project/path", "sb_secret_example") }
+        assertFailsWith<IllegalArgumentException> { SupabaseProvider(project, "sb_publishable_example") }
     }
 
     @Test fun aiTextFits() {

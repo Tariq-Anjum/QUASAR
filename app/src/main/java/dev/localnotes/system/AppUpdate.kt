@@ -12,7 +12,7 @@ import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
-import java.util.Locale
+import dev.localnotes.core.update.UpdateRules
 import org.json.JSONObject
 
 /** A failure the user can read as it is. */
@@ -41,53 +41,19 @@ internal object AppUpdate {
     fun version(c: Context): String =
         c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "?"
 
-    /** "v1.4.0" is newer than "1.3.9"; anything unreadable is not. */
-    fun newer(latest: String, mine: String): Boolean {
-        val shape = Regex("\\d{1,6}(\\.\\d{1,6}){0,4}")
-        val l = latest.removePrefix("v").removePrefix("V")
-        if (!shape.matches(l) || !shape.matches(mine)) return false
-        val a = l.split('.').map { it.toInt() }
-        val b = mine.split('.').map { it.toInt() }
-        for (i in 0 until maxOf(a.size, b.size)) {
-            val x = a.getOrElse(i) { 0 }
-            val y = b.getOrElse(i) { 0 }
-            if (x != y) return x > y
-        }
-        return false
-    }
-
-    /** The release notes' first lines, without Markdown signs, short enough for a dialog. */
-    fun notes(body: String): String {
-        val out = StringBuilder()
-        for (line in body.split(Regex("\\r?\\n"))) {
-            val plain = line.replace(Regex("[#*_`>]"), "").replaceFirst(Regex("^\\s*[-+]\\s+"), "").trim()
-            if (plain.isEmpty()) continue
-            if (out.isNotEmpty()) out.append('\n')
-            out.append(plain)
-            if (out.length > 400) return out.substring(0, 397) + "\u2026"
-        }
-        return out.toString()
-    }
-
-    /** The hash listed for a file in a SHA256SUMS text, or null. */
-    fun hashFor(sums: String, name: String): String? {
-        for (line in sums.split('\n')) {
-            val part = line.trim().split(Regex("\\s+\\*?"))
-            if (part.size == 2 && part[1] == name && part[0].matches(Regex("[0-9a-fA-F]{64}"))) return part[0].lowercase(Locale.ROOT)
-        }
-        return null
-    }
-
-    /** Only GitHub, only https: the download link leads on to GitHub's file server. */
-    fun trusted(url: URL): Boolean {
-        val host = url.host.lowercase(Locale.ROOT)
-        return url.protocol == "https" &&
-            (host == "github.com" || host == "api.github.com" || host.endsWith(".githubusercontent.com"))
-    }
+    fun newer(latest: String, mine: String) = UpdateRules.newer(latest, mine)
+    fun notes(body: String) = UpdateRules.notes(body)
 
     /** Slow. Null when this is the newest version. */
     fun check(c: Context): Release? {
-        val release = try { JSONObject(text(LATEST)) } catch (_: NothingThere) { return null } catch (_: org.json.JSONException) { throw UpdateError("Unexpected answer from GitHub") }
+        val release = try {
+            JSONObject(text(LATEST))
+        } catch (_: NothingThere) {
+            offered = null
+            return null
+        } catch (_: org.json.JSONException) {
+            throw UpdateError("GitHub sent an answer QUASAR couldn't read.")
+        }
         val tag = release.optString("tag_name")
         if (release.optBoolean("draft") || release.optBoolean("prerelease") || !newer(tag, version(c))) {
             offered = null
@@ -97,7 +63,7 @@ internal object AppUpdate {
         var sums: String? = null
         val assets = release.optJSONArray("assets") ?: throw UpdateError("The new version has no app for phones yet")
         for (i in 0 until assets.length()) {
-            val asset = assets.getJSONObject(i)
+            val asset = assets.optJSONObject(i) ?: continue
             when (asset.optString("name")) {
                 APK -> apk = asset
                 "SHA256SUMS" -> sums = asset.optString("browser_download_url")
@@ -107,18 +73,26 @@ internal object AppUpdate {
         if (sums.isNullOrEmpty()) throw UpdateError("The new version has no checksum list")
         val found = Release(tag.removePrefix("v").removePrefix("V"), notes(release.optString("body")),
             app.optLong("size"), app.optString("browser_download_url"), sums)
+        if (found.size !in 1..MOST_APK) throw UpdateError("The new app has an unexpected size.")
+        githubUrl(found.apkUrl)
+        githubUrl(found.sumsUrl)
         offered = found
         return found
     }
 
     /** Slow. Downloads and checks the offered version, then asks Android to install it. */
     fun install(c: Context) {
+        if (!c.packageManager.canRequestPackageInstalls()) {
+            c.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                android.net.Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            throw UpdateError("Allow QUASAR to install updates, then come back and tap Install again.")
+        }
         val release = offered ?: throw UpdateError("Check for updates first")
-        val want = hashFor(text(release.sumsUrl), APK) ?: throw UpdateError("The release lists no checksum for the app")
+        val want = UpdateRules.hashFor(text(release.sumsUrl), APK) ?: throw UpdateError("The release lists no checksum for the app")
         val dir = File(c.cacheDir, "update").apply { mkdirs() }
-        val apk = File(dir, APK)
+        val apk = File.createTempFile("QUASAR-", ".apk", dir)
         try {
-            download(release.apkUrl, want, apk)
+            download(release, want, apk)
             val info = c.packageManager.getPackageArchiveInfo(apk.path, 0)
             val mine = c.packageManager.getPackageInfo(c.packageName, 0)
             if (info == null || info.packageName != c.packageName) throw UpdateError("The download is not QUASAR")
@@ -153,11 +127,11 @@ internal object AppUpdate {
         }
     }
 
-    private fun download(url: String, sha256: String, to: File) {
+    private fun download(release: Release, sha256: String, to: File) {
         val sha = MessageDigest.getInstance("SHA-256")
-        FileOutputStream(to).use { get(url, DigestOut(it, sha), MOST_APK) }
+        FileOutputStream(to).use { get(release.apkUrl, DigestOut(it, sha), release.size) }
         val got = sha.digest().joinToString("") { "%02x".format(it) }
-        if (got != sha256) throw UpdateError("The download is damaged. Try again.")
+        if (to.length() != release.size || got != sha256) throw UpdateError("The download is damaged. Try again.")
     }
 
     private fun text(url: String): String {
@@ -166,10 +140,15 @@ internal object AppUpdate {
         return out.toString("UTF-8")
     }
 
+    private fun githubUrl(address: String): URL {
+        val url = try { URL(address) } catch (_: java.net.MalformedURLException) { throw UpdateError("GitHub sent a bad download address.") }
+        if (!UpdateRules.trusted(url)) throw UpdateError("The download address isn't on GitHub.")
+        return url
+    }
+
     private fun get(address: String, out: OutputStream, most: Long) {
-        var url = URL(address)
+        var url = githubUrl(address)
         repeat(HOPS + 1) {
-            if (!trusted(url)) throw UpdateError("Not a GitHub address")
             val web = url.openConnection() as HttpURLConnection
             try {
                 web.connectTimeout = 10_000
@@ -180,7 +159,7 @@ internal object AppUpdate {
                 val code = web.responseCode
                 val next = web.getHeaderField("Location")
                 if (code / 100 == 3 && next != null) {
-                    url = URL(url, next)
+                    url = githubUrl(URL(url, next).toString())
                     return@repeat
                 }
                 if (code == 404) throw NothingThere()

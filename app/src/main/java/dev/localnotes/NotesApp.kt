@@ -5,8 +5,11 @@ import android.app.Application
 import android.content.Context
 import android.os.Bundle
 import android.os.StrictMode
+import android.content.Intent
+import android.os.SystemClock
 import dev.localnotes.core.ai.AiAction
 import dev.localnotes.core.ai.AiPrompts
+import dev.localnotes.core.update.UpdateRules
 import dev.localnotes.data.Backups
 import dev.localnotes.data.Documents
 import dev.localnotes.data.NotesDatabase
@@ -25,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
 import java.lang.ref.WeakReference
 
 /** Holds the app's long-lived parts. One copy for the whole app. */
@@ -41,7 +45,9 @@ class NotesApp : Application() {
     /** A newer version found on GitHub, waiting for the user to say yes. */
     internal val update = MutableStateFlow<AppUpdate.Release?>(null)
     private var updateChecked = false
-    private var updateTried = 0L
+    private var updateTried: Long? = null
+    private val updateCheck = Mutex()
+    private var updateConfirmation: Intent? = null
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Volatile private var resumedActivity: WeakReference<Activity>? = null
@@ -67,6 +73,7 @@ class NotesApp : Application() {
             override fun onActivityResumed(activity: Activity) {
                 if (activity is MainActivity) {
                     resumedActivity = WeakReference(activity)
+                    showUpdateConfirmation()
                     scope.launch { lookForUpdate() }
                     scope.launch { backups.daily() }
                     scope.launch {
@@ -111,10 +118,31 @@ class NotesApp : Application() {
 
     /** Once per start; when that fails (no network yet), again no sooner than two minutes later. */
     private suspend fun lookForUpdate() = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        if (updateChecked || now - updateTried < 2 * 60_000) return@withContext
-        updateTried = now
-        runCatching { update.value = AppUpdate.check(this@NotesApp); updateChecked = true }
+        if (!updateCheck.tryLock()) return@withContext
+        try {
+            val now = SystemClock.elapsedRealtime()
+            if (!UpdateRules.canCheck(updateTried, updateChecked, now)) return@withContext
+            updateTried = now
+            runCatching { AppUpdate.check(this@NotesApp) }.onSuccess {
+                update.value = it
+                updateChecked = true
+            }
+        } finally {
+            updateCheck.unlock()
+        }
+    }
+
+    /** Called on the main thread by the installer. Keep the confirmation while the app is away. */
+    internal fun offerUpdateConfirmation(intent: Intent) {
+        updateConfirmation = intent
+        showUpdateConfirmation()
+    }
+
+    private fun showUpdateConfirmation() {
+        val activity = resumedActivity?.get() ?: return
+        val confirm = updateConfirmation ?: return
+        updateConfirmation = null
+        activity.startActivity(confirm)
     }
 
     /** Sends [prompt] to the AI chosen in settings, through that company's own tool in Termux. */
