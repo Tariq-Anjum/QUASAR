@@ -4,31 +4,34 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,19 +41,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import dev.localnotes.app
 import dev.localnotes.core.ai.AiVendor
+import dev.localnotes.data.GlassMood
 import dev.localnotes.data.Secret
 import dev.localnotes.data.SyncStatus
 import dev.localnotes.data.ThemeMode
-import kotlinx.coroutines.launch
+import dev.localnotes.ui.components.*
+import dev.localnotes.ui.theme.*
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,23 +78,42 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
     }
 
-    Scaffold(topBar = {
-        TopAppBar(title = { Text("Settings") }, navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back") } })
-    }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-
+    Box(Modifier.fillMaxSize().wallpaper().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                RoundButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onClick = onBack)
+                Text("Settings", style = MaterialTheme.typography.headlineLarge)
+            }
             Section("Look") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ThemeMode.entries.forEach { m ->
-                        FilterChip(s.theme == m, { upd { it.copy(theme = m) } }, label = { Text(when (m) { ThemeMode.SYSTEM -> "Match phone"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" }) })
+                        val label = when (m) { ThemeMode.SYSTEM -> "Match phone"; ThemeMode.LIGHT -> "Light"; ThemeMode.DARK -> "Dark" }
+                        Choice(label, s.theme == m) { upd { it.copy(theme = m) } }
                     }
                 }
+                GlassMood.entries.forEach { mood ->
+                    val chosen = mood == s.mood
+                    Row(Modifier.fillMaxWidth().semantics { selected = chosen }.press({ upd { it.copy(mood = mood) } })
+                        .padding(vertical = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).background(Brush.linearGradient(sky(mood, LocalGlass.current.dark)), CircleShape))
+                        Text(mood.label, Modifier.weight(1f))
+                        if (chosen) Icon(Icons.Outlined.Check, null)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Solid look", Modifier.weight(1f))
+                    Switch(s.solid, { value -> upd { it.copy(solid = value) } }, Modifier.semantics { contentDescription = "Solid look" })
+                }
+                Text(if (LocalGlass.current.solid && !s.solid) "Your phone has turned on the solid look."
+                    else "Also turns on with battery saver or high-contrast text.", style = MaterialTheme.typography.bodySmall,
+                    color = LocalGlass.current.muted)
             }
 
             Section("Sync", "Your notes always live on this phone. Turn on any of these to keep a copy elsewhere too.") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Sync when the app opens", Modifier.weight(1f))
-                    Switch(s.syncOnOpen, { v -> upd { it.copy(syncOnOpen = v) } })
+                    Switch(s.syncOnOpen, { v -> upd { it.copy(syncOnOpen = v) } }, Modifier.semantics { contentDescription = "Sync when the app opens" })
                 }
                 Text(when (val st = status) {
                     SyncStatus.Idle -> if (s.lastSync > 0) "Last synced " + DateFormat.getDateTimeInstance().format(Date(s.lastSync)) else "Not synced yet"
@@ -100,9 +127,9 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             Section("Google Drive, Dropbox, OneDrive or a phone folder",
-                "Pick a folder. If Google Drive, Dropbox or OneDrive is installed, it shows up in the picker. Each note is saved there as its own file.") {
+                "Pick a folder. Available folders depend on your phone. Each note is saved there as its own file.") {
                 Text(if (s.folderUri.isBlank()) "No folder picked" else "Syncing to: ${s.folderLabel}")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ pickFolder.launch(null) }) { Text(if (s.folderUri.isBlank()) "Pick a folder" else "Change folder") }
                     if (s.folderUri.isNotBlank()) TextButton({ upd { it.copy(folderUri = "", folderLabel = "") } }) { Text("Stop") }
                 }
@@ -123,8 +150,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             Section("AI helper", "Optional. Paste a key from the company you want to use. It stays locked on this phone. Notes are only sent when you tap an AI button.") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AiVendor.entries.forEach { v -> FilterChip(s.aiVendor == v, { upd { it.copy(aiVendor = v) } }, label = { Text(v.label) }) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AiVendor.entries.forEach { v -> Choice(v.label, s.aiVendor == v) { upd { it.copy(aiVendor = v) } } }
                 }
                 SecretField(Secret.forVendor(s.aiVendor), "${s.aiVendor.label} key")
                 OutlinedTextField(s.model(s.aiVendor), { v ->
@@ -142,7 +169,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Text(when {
                     !t.engineInstalled -> "Speech-to-text isn't included in this copy of the app. Recording still works."
                     t.modelReady -> "Speech model is ready."
-                    else -> "The speech model downloads the first time you record (about 75 MB)."
+                    else -> "Tap Download in a voice note to get the speech model (about 75 MB)."
                 }, style = MaterialTheme.typography.bodySmall)
             }
 
@@ -153,9 +180,9 @@ fun SettingsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun Section(title: String, help: String? = null, content: @Composable () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
+    Box(Modifier.fillMaxWidth().glass()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.headlineSmall)
             help?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             content()
         }

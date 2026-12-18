@@ -20,7 +20,7 @@ import dev.localnotes.data.NoteFilter
 import dev.localnotes.ui.editor.EditorScreen
 import dev.localnotes.ui.home.HomeScreen
 import dev.localnotes.ui.settings.SettingsScreen
-import dev.localnotes.ui.theme.NotesTheme
+import dev.localnotes.ui.theme.GlassTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent) // not again after the screen turns
         setContent {
             val settings by app.settings.state.collectAsState()
-            NotesTheme(settings.theme) {
+            GlassTheme(settings) {
                 val nav = rememberNavController()
                 AppNav(nav)
                 val p = pending.value

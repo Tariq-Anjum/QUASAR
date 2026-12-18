@@ -74,7 +74,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.foundation.isSystemInDarkTheme
 import dev.localnotes.core.content.Budget
 import dev.localnotes.core.content.Checklist
 import dev.localnotes.core.content.Diary
@@ -200,8 +199,8 @@ fun HomeScreen(
             items(NoteType.entries) { t ->
                 ListItem(
                     leadingContent = {
-                        Box(Modifier.size(40.dp).background(t.accent(isSystemInDarkTheme()).copy(alpha = 0.2f), CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(t.icon, null, tint = t.accent(isSystemInDarkTheme()))
+                        Box(Modifier.size(40.dp).background(t.accent().copy(alpha = 0.2f), CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(t.icon, null, tint = t.accent())
                         }
                     },
                     headlineContent = { Text(t.label) },
@@ -263,7 +262,6 @@ private fun NoteCard(
     onRestore: () -> Unit, onDeleteForever: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val dark = isSystemInDarkTheme()
     Box {
         Card(
             modifier = Modifier.fillMaxWidth().combinedClickable(onClick = { if (inTrash) menu = true else onOpen() }, onLongClick = { menu = true }),
@@ -271,7 +269,7 @@ private fun NoteCard(
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(note.type.icon, null, Modifier.size(16.dp), tint = note.type.accent(dark))
+                    Icon(note.type.icon, null, Modifier.size(16.dp), tint = note.type.accent())
                     Spacer(Modifier.width(6.dp))
                     Text(note.title.ifBlank { note.type.label }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (note.pinned) Icon(Icons.Outlined.PushPin, "Pinned", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)

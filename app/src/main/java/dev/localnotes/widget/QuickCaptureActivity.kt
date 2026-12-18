@@ -5,19 +5,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -27,7 +25,9 @@ import androidx.lifecycle.lifecycleScope
 import dev.localnotes.R
 import dev.localnotes.app
 import dev.localnotes.core.model.NoteType
-import dev.localnotes.ui.theme.NotesTheme
+import dev.localnotes.ui.components.Choice
+import dev.localnotes.ui.components.GlassDialog
+import dev.localnotes.ui.theme.GlassTheme
 import kotlinx.coroutines.launch
 
 /** The small pop-up the widget opens: type, save, done. Saved notes are pinned and tagged "urgent". */
@@ -35,23 +35,23 @@ class QuickCaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            val settings by remember { mutableStateOf(app.settings.state.value) }
-            NotesTheme(settings.theme) {
-                var text by remember { mutableStateOf("") }
-                var urgent by remember { mutableStateOf(true) }
+            val settings by app.settings.state.collectAsState()
+            GlassTheme(settings) {
+                var text by rememberSaveable { mutableStateOf("") }
+                var urgent by rememberSaveable { mutableStateOf(true) }
                 val focus = remember { FocusRequester() }
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                AlertDialog(
+                GlassDialog(
                     onDismissRequest = { finish() },
                     title = { Text(getString(R.string.quick_note_title)) },
                     text = {
+                        LaunchedEffect(Unit) { focus.requestFocus() }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedTextField(
                                 value = text, onValueChange = { text = it },
                                 placeholder = { Text(getString(R.string.quick_note_hint)) },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp).focusRequester(focus),
                             )
-                            Row { FilterChip(selected = urgent, onClick = { urgent = !urgent }, label = { Text(getString(R.string.urgent)) }, modifier = Modifier.padding(end = 8.dp)) }
+                            Choice(getString(R.string.urgent), urgent) { urgent = !urgent }
                         }
                     },
                     confirmButton = {
