@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
+    <!-- Allowlist only: secrets.xml, reminder_state.xml, files/models (75 MB Whisper model),
+         and cloud files/audio stay excluded by default so keys never leave the device and backups stay small. -->
     <cloud-backup>
         <include domain="database" path="." />
+        <include domain="sharedpref" path="settings.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="." />
+        <include domain="sharedpref" path="settings.xml" />
+        <include domain="file" path="audio" />
     </device-transfer>
 </data-extraction-rules>
