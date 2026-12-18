@@ -6,13 +6,34 @@
     <string name="urgent">Urgent</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
-    <string name="widget_write">✏️  Write a quick note…</string>
-    <string name="widget_voice">🎙️ Voice</string>
-    <string name="widget_list">☑️ List</string>
+
+    <string name="widget_write">Write a quick note…</string>
+    <string name="widget_voice">Voice</string>
+    <string name="widget_list">List</string>
     <string name="widget_no_urgent">Nothing urgent</string>
+    <string name="widget_preview_urgent">2 urgent notes</string>
     <plurals name="widget_urgent_count">
         <item quantity="one">%d urgent note</item>
         <item quantity="other">%d urgent notes</item>
     </plurals>
     <string name="widget_description">Jot something down in one tap</string>
+
+    <string name="shortcut_note_short">New note</string>
+    <string name="shortcut_note_long">Write a quick note</string>
+    <string name="shortcut_voice_short">Voice note</string>
+    <string name="shortcut_voice_long">Record a voice note</string>
+    <string name="shortcut_checklist_short">Checklist</string>
+    <string name="shortcut_checklist_long">Start a checklist</string>
+
+    <string name="reminder_channel_name">Note reminders</string>
+    <string name="reminder_channel_desc">Notifications when a note with a due date is due</string>
+    <string name="reminder_public_text">You have a note reminder</string>
+    <string name="reminder_untitled">Note reminder</string>
+    <string name="reminder_due_now">Due now</string>
+    <string name="reminder_action_done">Done</string>
+    <string name="reminder_action_snooze">Remind me in an hour</string>
+    <string name="reminder_perm_title">Allow notifications?</string>
+    <string name="reminder_perm_message">QUASAR needs notification permission to remind you when a note is due.</string>
+    <string name="reminder_perm_allow">Allow</string>
+    <string name="reminder_perm_later">Not now</string>
 </resources>
