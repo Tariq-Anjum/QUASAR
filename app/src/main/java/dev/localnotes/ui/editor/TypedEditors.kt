@@ -240,7 +240,7 @@ fun ItineraryEditor(n: Note, vm: EditorViewModel) {
         Text(prettyDay(day), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
         stops.forEach { s ->
             val index = itin.stops.indexOf(s)
-            Card(Modifier.fillMaxWidth().padding(vertical = 3.dp), onClick = { editing = index to s }) {
+            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), onClick = { editing = index to s }) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(s.time.ifBlank { "—" }, Modifier.width(56.dp), style = MaterialTheme.typography.labelLarge)
                     Column(Modifier.weight(1f)) {

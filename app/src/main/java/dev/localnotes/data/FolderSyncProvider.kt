@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
  * Syncs to any folder picked with Android's file picker. Google Drive, Dropbox and OneDrive
  * all show up in that picker when their apps are installed, so this one provider covers them.
  * Each note is one Markdown file; the file's last-changed time is its revision.
+ * A file without a time gets a new revision every time, so it is always read and compared.
  */
 class FolderSyncProvider(
     private val context: Context,
@@ -22,7 +23,7 @@ class FolderSyncProvider(
     override val displayName = label.ifBlank { "Folder" }
     private val resolver get() = context.contentResolver
 
-    private data class Entry(val documentId: String, val name: String, val modified: Long)
+    private data class Entry(val documentId: String, val name: String, val modified: Long?)
 
     private fun treeDocId() = DocumentsContract.getTreeDocumentId(treeUri)
 
@@ -35,7 +36,7 @@ class FolderSyncProvider(
         )
         val out = mutableListOf<Entry>()
         resolver.query(uri, cols, null, null, null)?.use { c ->
-            while (c.moveToNext()) out += Entry(c.getString(0), c.getString(1) ?: "", if (c.isNull(2)) 0 else c.getLong(2))
+            while (c.moveToNext()) out += Entry(c.getString(0), c.getString(1) ?: "", if (c.isNull(2)) null else c.getLong(2))
         }
         return out
     }
@@ -44,7 +45,7 @@ class FolderSyncProvider(
 
     override suspend fun list(): Map<String, String> = withContext(Dispatchers.IO) {
         cache = children().mapNotNull { e -> NoteFile.idFromFileName(e.name)?.let { it to e } }.toMap()
-        cache.mapValues { "${it.value.modified}" }
+        cache.mapValues { rev(it.value.modified) }
     }
 
     override suspend fun read(noteId: String): String = withContext(Dispatchers.IO) {
@@ -66,10 +67,12 @@ class FolderSyncProvider(
         // Read back the new modified time so the next sync sees no change.
         val cols = arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
         val modified = resolver.query(uri, cols, null, null, null)?.use { c ->
-            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L
-        } ?: 0L
+            if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+        }
         val docId = DocumentsContract.getDocumentId(uri)
         cache = cache + (noteId to Entry(docId, NoteFile.fileName(noteId), modified))
-        "$modified"
+        rev(modified)
     }
+
+    private fun rev(modified: Long?) = modified?.toString() ?: "unknown-${System.nanoTime()}"
 }

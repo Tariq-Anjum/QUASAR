@@ -15,7 +15,7 @@ object WhisperBridge {
     val available: Boolean = runCatching { System.loadLibrary("whisper_jni"); true }.getOrDefault(false)
 
     @JvmStatic external fun initContext(modelPath: String): Long
-    @JvmStatic external fun transcribe(context: Long, samples: FloatArray, language: String, threads: Int): String
+    @JvmStatic external fun transcribe(context: Long, samples: FloatArray, language: String, threads: Int): ByteArray
     @JvmStatic external fun freeContext(context: Long)
 }
 
@@ -62,7 +62,7 @@ class Transcriber(private val context: Context) {
             val samples = Recorder.readSamples(wav)
             if (samples.isEmpty()) return@withContext ""
             val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
-            WhisperBridge.transcribe(handle, samples, language, threads).trim()
+            WhisperBridge.transcribe(handle, samples, language, threads).toString(Charsets.UTF_8).trim()
         }
     }
 

@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        handle(intent)
+        if (savedInstanceState == null) handle(intent) // not again after the screen turns
         setContent {
             val settings by app.settings.state.collectAsState()
             NotesTheme(settings.theme) {

@@ -60,8 +60,6 @@ class SyncManager(
         val now = System.currentTimeMillis()
         settings.update { it.copy(lastSync = now) }
         _status.value = SyncStatus.Done(results, now)
-        // Notes in the bin for more than 30 days are removed for good (after the deletion has synced).
-        repo.emptyTrashOlderThan(now - 30L * 24 * 60 * 60 * 1000)
         results
     }
 }

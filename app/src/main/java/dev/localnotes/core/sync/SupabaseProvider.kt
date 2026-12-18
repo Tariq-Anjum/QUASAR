@@ -3,7 +3,6 @@ package dev.localnotes.core.sync
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
-import java.security.MessageDigest
 
 /**
  * Syncs notes into a Supabase table (for example the one OB1 reads), through the PostgREST API.
@@ -63,7 +62,4 @@ class SupabaseProvider(
         )
         return rev
     }
-
-    private fun sha1(s: String) =
-        MessageDigest.getInstance("SHA-1").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 }

@@ -30,7 +30,7 @@ The newest change wins. The other version is not thrown away: it is saved as a n
 
 ## Deleted notes
 
-A deleted note stays in the bin for 30 days and the deletion is passed on to your other copies. After 30 days it's gone for good.
+A deleted note stays in the bin for 30 days and the deletion is passed on to your other copies. After 30 days, or when you tap **Delete forever**, its text is emptied here and, at the next sync, in your copies. Places that keep old versions of files, such as GitHub and some cloud drives, may still have the earlier text in their history.
 
 ## Voice notes
 
@@ -38,7 +38,10 @@ Recordings stay on the phone. The text written from them is synced.
 
 ## Setting up OB1 (Supabase)
 
-1. Open your Supabase project and go to **SQL Editor**.
+> [!WARNING]
+> The key in step 3 opens **everything** in its project. Make a new, free Supabase project only for QUASAR. Don't use one that already holds other data, such as your main OB1 memory.
+
+1. Open that new Supabase project and go to **SQL Editor**.
 2. Paste this and press **Run**:
 
    ```sql

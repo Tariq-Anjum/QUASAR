@@ -59,7 +59,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun trash(id: String) = viewModelScope.launch { repo.moveToTrash(id); refreshWidget() }
     fun restore(id: String) = viewModelScope.launch { repo.restore(id); refreshWidget() }
-    fun deleteForever(id: String) = viewModelScope.launch { repo.deleteForever(id) }
+    fun deleteForever(id: String) = viewModelScope.launch { repo.deleteForever(listOf(id)) }
     fun togglePin(note: Note) = viewModelScope.launch { repo.setPinned(note.id, !note.pinned); refreshWidget() }
     fun move(id: String, folderId: String?) = viewModelScope.launch { repo.moveToFolder(id, folderId) }
 
@@ -70,7 +70,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         if ((filter.value as? NoteFilter.InFolder)?.folderId == id) filter.value = NoteFilter.All
     }
 
-    fun emptyTrash() = viewModelScope.launch { notes.value.filter { it.deleted }.forEach { repo.deleteForever(it.id) } }
+    fun emptyTrash() = viewModelScope.launch { repo.deleteForever(notes.value.filter { it.deleted }.map { it.id }) }
 
     private fun refreshWidget() = QuickNoteWidget.refresh(getApplication())
 }

@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -57,10 +59,14 @@ class EditorViewModel(application: Application, handle: SavedStateHandle) : Andr
 
     private var saveJob: Job? = null
     private var dirty = false
+    private val saving = Mutex()
     private val recorder = Recorder()
 
     init {
-        viewModelScope.launch { _note.value = repo.get(noteId) }
+        // Follows the database, so a change from sync shows up here unless there are unsaved edits.
+        viewModelScope.launch {
+            repo.observeNote(noteId).collect { stored -> saving.withLock { if (!dirty && stored != null) _note.value = repo.get(noteId) } }
+        }
     }
 
     /** Every edit goes through here. Saving happens half a second after typing stops. */
@@ -72,11 +78,15 @@ class EditorViewModel(application: Application, handle: SavedStateHandle) : Andr
         saveJob = viewModelScope.launch { delay(500); flush() }
     }
 
-    private suspend fun flush() {
-        val n = _note.value ?: return
-        if (!dirty) return
-        dirty = false
-        repo.save(n)
+    // Not cancellable: the next keystroke cancels saveJob, and the new time must still reach _note.
+    private suspend fun flush() = withContext(NonCancellable) {
+        saving.withLock {
+            val n = _note.value
+            if (n == null || !dirty) return@withLock
+            dirty = false
+            val saved = repo.save(n)
+            _note.value = _note.value?.copy(updatedAt = saved.updatedAt)
+        }
     }
 
     fun setPinned(p: Boolean) = update { it.copy(pinned = p) }
@@ -171,7 +181,7 @@ class EditorViewModel(application: Application, handle: SavedStateHandle) : Andr
                 saveJob?.cancel()
                 flush()
                 val n = repo.get(noteId)
-                if (n != null && !n.deleted && n.isBlank) repo.deleteForever(noteId)
+                if (n != null && !n.deleted && n.isBlank) repo.deleteForever(listOf(noteId))
             }
         }
         QuickNoteWidget.refresh(getApplication())

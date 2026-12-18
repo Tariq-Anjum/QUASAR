@@ -11,9 +11,11 @@ import dev.localnotes.data.Secret
 import dev.localnotes.data.SettingsStore
 import dev.localnotes.data.SyncManager
 import dev.localnotes.voice.Transcriber
+import dev.localnotes.voice.audioDir
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /** Holds the app's long-lived parts. One copy for the whole app. */
 class NotesApp : Application() {
@@ -31,6 +33,12 @@ class NotesApp : Application() {
         settings = SettingsStore(this)
         sync = SyncManager(this, repo, settings, db)
         transcriber = Transcriber(this)
+        scope.launch {
+            repo.emptyTrashOlderThan(System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000)
+            val before = System.currentTimeMillis() - 60 * 60 * 1000 // leave a recording that is still being made alone
+            val used = repo.audioFiles()
+            audioDir(this@NotesApp).listFiles()?.filter { it.name !in used && it.lastModified() < before }?.forEach { it.delete() }
+        }
     }
 
     /** Runs one AI action on a note with the provider chosen in settings. */

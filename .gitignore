@@ -6,3 +6,4 @@ local.properties
 captures/
 .kotlin/
 app/src/main/cpp/whisper.cpp/
+app/.cxx/

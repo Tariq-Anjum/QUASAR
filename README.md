@@ -143,7 +143,7 @@ Kotlin, Jetpack Compose with Material 3, and Room (the phone's built-in database
 | `core-check/` | Checks the `core` folder on any computer with Java, no Android tools needed. Run `./test.sh`. |
 | `docs/SYNC.md` | How each synced note file looks, and the Supabase table. |
 
-App id: `dev.localnotes`. Minimum Android 14 (API 34), target API 35.
+App id: `dev.localnotes`. Minimum Android 14 (API 34), target API 37.
 
 </details>
 

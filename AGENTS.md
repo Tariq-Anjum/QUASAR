@@ -2,12 +2,10 @@
 
 You're an AI coding agent (Claude Code, Codex, or similar) helping someone build, install or improve **QUASAR**, an Android notes app. This page tells you what you need. Talk to the person in plain, friendly words: most people using this are not developers.
 
-## ⚠️ Read this first: what has and hasn't been checked
+## ✅ What has been checked
 
-- ✅ **Checked:** everything in `app/src/main/java/dev/localnotes/core/` (note formats, budget and trip maths, Markdown, the sync engine, GitHub and Supabase sync, the AI providers). It compiles and its tests pass: run `./test.sh` (needs only Java 17, no Android tools).
-- ❌ **Not checked yet:** all the Android parts (screens, database, widget, voice, settings) and the C bridge to whisper.cpp. They were written in a place that couldn't download Google's Android tools, so **they have never been compiled**. Expect some build errors on the first run, and fix them.
-
-Likely spots for small fixes: Jetpack Compose API names or imports, Room annotations, the generated `R` class, and the CMake/JNI setup in `app/src/main/cpp/`.
+- `./test.sh` checks `app/src/main/java/dev/localnotes/core/` (note formats, budget and trip maths, Markdown, the sync engine).
+- `./build.sh` builds the app. It needs Android platform 37 and the NDK version named in `app/build.gradle.kts`.
 
 ## 🧰 What you need on the computer
 
@@ -16,7 +14,7 @@ Ask the person before you install anything.
 | Tool | Version | Notes |
 | --- | --- | --- |
 | Java (JDK) | 17 | Android Studio ships one. |
-| Android SDK | Platform 35, Build-Tools 35 | `ANDROID_HOME` set, or `sdk.dir` in `local.properties`. |
+| Android SDK | Platform 37, Build-Tools 36 | `ANDROID_HOME` set, or `sdk.dir` in `local.properties`. |
 | Android NDK + CMake 3.22.1 | any recent NDK | Only for voice-to-text. Install from Android Studio's SDK Manager. |
 | `adb` | any | To install on the phone. Comes with the SDK platform-tools. |
 

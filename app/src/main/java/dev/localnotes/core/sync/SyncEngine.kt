@@ -2,7 +2,9 @@ package dev.localnotes.core.sync
 
 import dev.localnotes.core.model.Folder
 import dev.localnotes.core.model.Note
+import java.security.MessageDigest
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 
 /** A place notes sync to. Each note is one file, addressed by note id; [rev] is the remote version tag. */
 interface SyncProvider {
@@ -22,11 +24,15 @@ interface LocalNoteStore {
     suspend fun allNotesIncludingDeleted(): List<Note>
     suspend fun folderPath(folderId: String?): List<Folder>
     suspend fun ensureFolders(path: List<Folder>)
+    suspend fun get(id: String): Note?
     /** Saves a note exactly as given, keeping its timestamps. */
     suspend fun putFromSync(note: Note)
+    /** Runs [block] with no other write to the notes in between. */
+    suspend fun <T> atomically(block: suspend () -> T): T
 }
 
-data class SyncRecord(val rev: String, val syncedUpdatedAt: Long)
+/** [hash] is the file's content at the last sync: cloud folders change a file's time without changing the file. */
+data class SyncRecord(val rev: String, val syncedUpdatedAt: Long, val hash: String = "")
 
 interface SyncStateStore {
     suspend fun get(provider: String): Map<String, SyncRecord>
@@ -58,34 +64,41 @@ class SyncEngine(
 
         val remote = provider.list()
         val records = state.get(provider.key).toMutableMap()
-        val localById = local.allNotesIncludingDeleted().associateBy { it.id }
 
         // 1. Pull what changed on the remote.
         for ((id, rev) in remote) {
             val record = records[id]
             if (record != null && record.rev == rev) continue
             try {
-                val doc = NoteFile.read(provider.read(id))
-                val mine = localById[id]
-                val localChanged = mine != null && (record == null || mine.updatedAt > record.syncedUpdatedAt)
-                when {
-                    mine == null || !localChanged || doc.note.updatedAt >= mine.updatedAt -> {
-                        if (mine != null && localChanged && mine.updatedAt != doc.note.updatedAt) {
-                            local.putFromSync(conflictCopy(mine)); conflicts++
+                val text = provider.read(id)
+                val hash = sha1(text)
+                if (record != null && record.hash == hash) {
+                    records[id] = record.copy(rev = rev)
+                    state.put(provider.key, id, records.getValue(id))
+                    continue
+                }
+                val doc = NoteFile.read(text)
+                local.atomically {
+                    // Read the note only now: it may have been edited while the file was downloading.
+                    val mine = local.get(id)
+                    val localChanged = mine != null && (record == null || mine.updatedAt > record.syncedUpdatedAt)
+                    local.ensureFolders(doc.folderPath)
+                    if (mine == null || !localChanged || doc.note.updatedAt >= mine.updatedAt) {
+                        if (mine != null && localChanged && !mine.deleted && mine.updatedAt != doc.note.updatedAt) {
+                            local.putFromSync(mine.conflictCopy(clock())); conflicts++
                         }
-                        local.ensureFolders(doc.folderPath)
                         local.putFromSync(doc.note)
                         pulled++
-                        records[id] = SyncRecord(rev, doc.note.updatedAt)
+                        records[id] = SyncRecord(rev, doc.note.updatedAt, hash)
                         state.put(provider.key, id, records.getValue(id))
-                    }
-                    else -> {
+                    } else {
                         // Local is newer: keep it, save the remote version as a copy, push below.
-                        local.ensureFolders(doc.folderPath)
-                        local.putFromSync(conflictCopy(doc.note)); conflicts++
-                        records[id] = SyncRecord(rev, record?.syncedUpdatedAt ?: 0L)
+                        if (!doc.note.deleted) { local.putFromSync(doc.note.conflictCopy(clock())); conflicts++ }
+                        records[id] = SyncRecord(rev, record?.syncedUpdatedAt ?: 0L, hash)
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 errors += "Couldn't read $id: ${e.message}"
             }
@@ -99,20 +112,25 @@ class SyncEngine(
             try {
                 val content = NoteFile.write(NoteDocument(note, local.folderPath(note.folderId)))
                 val newRev = provider.write(note.id, content, remote[note.id])
-                val rec = SyncRecord(newRev, note.updatedAt)
+                val rec = SyncRecord(newRev, note.updatedAt, sha1(content))
                 records[note.id] = rec
                 state.put(provider.key, note.id, rec)
                 pushed++
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 errors += "Couldn't upload \"${note.title.ifBlank { note.id }}\": ${e.message}"
             }
         }
         return SyncResult(provider.displayName, pulled, pushed, conflicts, errors)
     }
-
-    private fun conflictCopy(note: Note): Note = note.copy(
-        id = UUID.randomUUID().toString(),
-        title = note.title.ifBlank { "Untitled" } + " (conflict copy)",
-        updatedAt = clock(),
-    )
 }
+
+fun Note.conflictCopy(now: Long): Note = copy(
+    id = UUID.randomUUID().toString(),
+    title = title.ifBlank { "Untitled" } + " (conflict copy)",
+    updatedAt = now,
+)
+
+internal fun sha1(s: String) =
+    MessageDigest.getInstance("SHA-1").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }

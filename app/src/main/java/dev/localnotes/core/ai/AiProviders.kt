@@ -1,12 +1,6 @@
 package dev.localnotes.core.ai
 
-import com.anthropic.client.okhttp.AnthropicOkHttpClient
-import com.anthropic.models.beta.AnthropicBeta
-import com.anthropic.models.beta.messages.BetaStopReason
-import com.anthropic.models.beta.messages.MessageCreateParams
 import dev.localnotes.core.sync.Http
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -70,28 +64,22 @@ class GeminiProvider(private val apiKey: String, private val model: String) : Ai
     }
 }
 
-/** Claude through the official Anthropic Java SDK, with server-side fallback if a request is declined. */
 class ClaudeProvider(private val apiKey: String, private val model: String) : AiProvider {
     override val vendor = AiVendor.CLAUDE
-    override suspend fun complete(system: String, prompt: String): String = withContext(Dispatchers.IO) {
-        val client = AnthropicOkHttpClient.builder().apiKey(apiKey).build()
-        try {
-            val params = MessageCreateParams.builder()
-                .model(model)
-                .maxTokens(16000L)
-                .system(system)
-                .addUserMessage(prompt)
-                .fallbacksDefault()
-                .addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01)
-                .build()
-            val message = client.beta().messages().create(params)
-            if (message.stopReason().orElse(null) == BetaStopReason.REFUSAL) {
-                throw AiException("Claude declined this request.")
-            }
-            message.content().mapNotNull { block -> block.text().orElse(null)?.text() }.joinToString("").trim()
-        } finally {
-            client.close()
-        }
+    override suspend fun complete(system: String, prompt: String): String {
+        val body = JSONObject()
+            .put("model", model)
+            .put("max_tokens", 16000)
+            .put("system", system)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
+        val res = JSONObject(Http.request(
+            "POST", "https://api.anthropic.com/v1/messages",
+            mapOf("x-api-key" to apiKey, "anthropic-version" to "2023-06-01"), body.toString(),
+        ))
+        if (res.optString("stop_reason") == "refusal") throw AiException("Claude declined this request.")
+        val blocks = res.getJSONArray("content")
+        return (0 until blocks.length()).map { blocks.getJSONObject(it) }
+            .filter { it.optString("type") == "text" }.joinToString("") { it.getString("text") }.trim()
     }
 }
 

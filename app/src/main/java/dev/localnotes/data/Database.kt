@@ -49,6 +49,7 @@ data class SyncStateEntity(
     val noteId: String,
     val rev: String,
     val syncedUpdatedAt: Long,
+    val hash: String,
 )
 
 fun NoteEntity.toModel() = Note(
@@ -89,7 +90,7 @@ interface NoteDao {
     )
     fun observe(query: String, folderId: String?, type: String?, tag: String?, pinnedOnly: Boolean): Flow<List<NoteEntity>>
 
-    @Query("SELECT * FROM notes WHERE deleted = 1 ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM notes WHERE deleted = 1 AND (title != '' OR body != '' OR data != '' OR audioFile IS NOT NULL) ORDER BY updatedAt DESC")
     fun observeTrash(): Flow<List<NoteEntity>>
 
     @Query("SELECT tags FROM notes WHERE deleted = 0 AND tags != ''")
@@ -107,15 +108,27 @@ interface NoteDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(note: NoteEntity)
 
-    @Query("DELETE FROM notes WHERE id = :id")
-    suspend fun hardDelete(id: String)
+    /** Empties notes for good but keeps their "deleted" marker, so the next sync empties the copies too. */
+    @Query(
+        """
+        UPDATE notes SET title = '', body = '', data = '', tags = '', audioFile = NULL, folderId = NULL,
+            dueAt = NULL, pinned = 0, deleted = 1, updatedAt = :now
+        WHERE id IN (:ids) AND id IN (SELECT noteId FROM sync_state)
+        """
+    )
+    suspend fun wipeSynced(ids: List<String>, now: Long)
+
+    @Query("DELETE FROM notes WHERE id IN (:ids) AND id NOT IN (SELECT noteId FROM sync_state)")
+    suspend fun deleteUnsynced(ids: List<String>)
+
+    @Query("SELECT audioFile FROM notes WHERE audioFile IS NOT NULL")
+    suspend fun audioFiles(): List<String>
 
     @Query("UPDATE notes SET folderId = NULL, updatedAt = :now WHERE folderId = :folderId")
     suspend fun clearFolder(folderId: String, now: Long)
 
-    /** Removes notes that were in the bin longer than the cutoff. */
-    @Query("DELETE FROM notes WHERE deleted = 1 AND updatedAt < :cutoff")
-    suspend fun purgeTrash(cutoff: Long)
+    @Query("SELECT id FROM notes WHERE deleted = 1 AND updatedAt < :cutoff AND (title != '' OR body != '' OR data != '' OR audioFile IS NOT NULL)")
+    suspend fun oldTrash(cutoff: Long): List<String>
 }
 
 @Dao

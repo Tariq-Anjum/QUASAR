@@ -79,7 +79,9 @@ class CoreTest {
             return out
         }
         override suspend fun ensureFolders(path: List<Folder>) { path.forEach { folders.putIfAbsent(it.id, it) } }
+        override suspend fun get(id: String) = notes[id]
         override suspend fun putFromSync(note: Note) { notes[note.id] = note }
+        override suspend fun <T> atomically(block: suspend () -> T) = block()
     }
     class FakeState : SyncStateStore {
         val m = mutableMapOf<String, MutableMap<String, SyncRecord>>()
@@ -126,6 +128,33 @@ class CoreTest {
         val r = engA.sync(remote)
         assertEquals(1, r.conflicts); assertEquals(1 + 1, r.pushed) // the note and its conflict copy
         assertEquals("A", NoteFile.read(remote.files.getValue("n").second).note.body)
+    }
+
+    @Test fun editMadeDuringDownloadIsKept() = runBlocking {
+        val remote = FakeRemote(); val a = FakeLocal(); val b = FakeLocal()
+        val engB = SyncEngine(b, FakeState()); val engA = SyncEngine(a, FakeState())
+        a.notes["n"] = Note(id = "n", title = "x", createdAt = 1, updatedAt = 1)
+        engA.sync(remote); engB.sync(remote)
+        b.notes["n"] = b.notes.getValue("n").copy(body = "B", updatedAt = 3); engB.sync(remote)
+        val slow = object : SyncProvider by remote {
+            override suspend fun read(noteId: String) = remote.read(noteId).also {
+                a.notes["n"] = a.notes.getValue("n").copy(body = "typed", updatedAt = 5)
+            }
+        }
+        engA.sync(slow)
+        assertEquals("typed", a.notes.getValue("n").body)
+        assertTrue(a.notes.values.any { it.body == "B" && it.title.endsWith("(conflict copy)") })
+    }
+
+    @Test fun newFileTimeAloneIsNotAConflict() = runBlocking {
+        val remote = FakeRemote(); val a = FakeLocal(); val eng = SyncEngine(a, FakeState())
+        a.notes["n"] = Note(id = "n", title = "x", createdAt = 1, updatedAt = 1)
+        eng.sync(remote)
+        remote.files["n"] = "touched" to remote.files.getValue("n").second
+        a.notes["n"] = a.notes.getValue("n").copy(body = "2", updatedAt = 5)
+        val r = eng.sync(remote)
+        assertEquals(0, r.conflicts); assertEquals(1, r.pushed); assertEquals(emptyList(), r.errors)
+        assertEquals(1, a.notes.size)
     }
 
     @Test fun tags() {

@@ -17,7 +17,7 @@ Java_dev_localnotes_voice_WhisperBridge_initContext(JNIEnv *env, jclass clazz, j
     return (jlong) ctx;
 }
 
-JNIEXPORT jstring JNICALL
+JNIEXPORT jbyteArray JNICALL
 Java_dev_localnotes_voice_WhisperBridge_transcribe(JNIEnv *env, jclass clazz, jlong handle,
                                                    jfloatArray samples, jstring language, jint threads) {
     struct whisper_context *ctx = (struct whisper_context *) handle;
@@ -52,7 +52,9 @@ Java_dev_localnotes_voice_WhisperBridge_transcribe(JNIEnv *env, jclass clazz, jl
         __android_log_print(ANDROID_LOG_ERROR, TAG, "whisper_full failed: %d", rc);
     }
     (*env)->ReleaseStringUTFChars(env, language, lang);
-    jstring result = (*env)->NewStringUTF(env, out);
+    // Bytes, not NewStringUTF: that one fails on emoji and on characters cut in half.
+    jbyteArray result = (*env)->NewByteArray(env, (jsize) len);
+    if (result) (*env)->SetByteArrayRegion(env, result, 0, (jsize) len, (const jbyte *) out);
     free(out);
     return result;
 }

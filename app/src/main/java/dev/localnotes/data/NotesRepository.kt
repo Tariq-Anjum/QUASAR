@@ -1,5 +1,6 @@
 package dev.localnotes.data
 
+import androidx.room.withTransaction
 import dev.localnotes.core.content.Budget
 import dev.localnotes.core.content.Itinerary
 import dev.localnotes.core.model.Folder
@@ -9,6 +10,7 @@ import dev.localnotes.core.model.Tags
 import dev.localnotes.core.sync.LocalNoteStore
 import dev.localnotes.core.sync.SyncRecord
 import dev.localnotes.core.sync.SyncStateStore
+import dev.localnotes.core.sync.conflictCopy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -49,7 +51,7 @@ class NotesRepository(private val db: NotesDatabase) : LocalNoteStore {
 
     fun observeFolders(): Flow<List<Folder>> = folders.observeAll().map { l -> l.map { it.toModel() } }
 
-    suspend fun get(id: String): Note? = notes.get(id)?.toModel()
+    override suspend fun get(id: String): Note? = notes.get(id)?.toModel()
 
     suspend fun create(type: NoteType, folderId: String? = null, title: String = "", body: String = "", tags: List<String> = emptyList(), pinned: Boolean = false): Note {
         val note = Note(type = type, folderId = folderId, title = title, body = body, tags = tags, pinned = pinned)
@@ -57,26 +59,38 @@ class NotesRepository(private val db: NotesDatabase) : LocalNoteStore {
         return note
     }
 
-    /** Saves an edit. Structured types also refresh their readable Markdown copy in the body. */
-    suspend fun save(note: Note) {
+    /**
+     * Saves an edit and returns it with its new time. Structured types also refresh their readable
+     * Markdown copy in the body. If sync changed the note since [note] was loaded, that version is kept as a copy.
+     */
+    suspend fun save(note: Note): Note {
         val withBody = when (note.type) {
             NoteType.BUDGET -> note.copy(body = Budget.fromJson(note.data).toMarkdown())
             NoteType.ITINERARY -> note.copy(body = Itinerary.fromJson(note.data).toMarkdown())
             else -> note
         }
-        notes.put(withBody.copy(updatedAt = System.currentTimeMillis()).toEntity())
+        return db.withTransaction {
+            val now = System.currentTimeMillis()
+            val stored = get(note.id)
+            if (stored != null && !stored.deleted && stored.updatedAt != note.updatedAt && stored.copy(updatedAt = note.updatedAt) != withBody) {
+                notes.put(stored.conflictCopy(now).toEntity())
+            }
+            withBody.copy(updatedAt = now).also { notes.put(it.toEntity()) }
+        }
     }
 
     suspend fun moveToTrash(id: String) = touch(id) { it.copy(deleted = true) }
     suspend fun restore(id: String) = touch(id) { it.copy(deleted = false) }
     suspend fun setPinned(id: String, pinned: Boolean) = touch(id) { it.copy(pinned = pinned) }
     suspend fun moveToFolder(id: String, folderId: String?) = touch(id) { it.copy(folderId = folderId) }
-    suspend fun deleteForever(id: String) = notes.hardDelete(id)
-    suspend fun emptyTrashOlderThan(cutoff: Long) = notes.purgeTrash(cutoff)
+    suspend fun deleteForever(ids: List<String>) = db.withTransaction {
+        ids.chunked(500).forEach { notes.wipeSynced(it, System.currentTimeMillis()); notes.deleteUnsynced(it) }
+    }
+    suspend fun emptyTrashOlderThan(cutoff: Long) = deleteForever(notes.oldTrash(cutoff))
+    suspend fun audioFiles(): Set<String> = notes.audioFiles().toSet()
 
-    private suspend fun touch(id: String, change: (Note) -> Note) {
-        val n = get(id) ?: return
-        notes.put(change(n).copy(updatedAt = System.currentTimeMillis()).toEntity())
+    private suspend fun touch(id: String, change: (Note) -> Note) = db.withTransaction {
+        get(id)?.let { notes.put(change(it).copy(updatedAt = System.currentTimeMillis()).toEntity()) }
     }
 
     suspend fun createFolder(name: String, parentId: String?): Folder =
@@ -95,6 +109,7 @@ class NotesRepository(private val db: NotesDatabase) : LocalNoteStore {
     }
 
     // ---- LocalNoteStore (sync) ----
+    override suspend fun <T> atomically(block: suspend () -> T): T = db.withTransaction { block() }
     override suspend fun allNotesIncludingDeleted(): List<Note> = notes.all().map { it.toModel() }
 
     override suspend fun folderPath(folderId: String?): List<Folder> {
@@ -124,8 +139,8 @@ class NotesRepository(private val db: NotesDatabase) : LocalNoteStore {
 
 class RoomSyncStateStore(private val db: NotesDatabase) : SyncStateStore {
     override suspend fun get(provider: String): Map<String, SyncRecord> =
-        db.syncState().forProvider(provider).associate { it.noteId to SyncRecord(it.rev, it.syncedUpdatedAt) }
+        db.syncState().forProvider(provider).associate { it.noteId to SyncRecord(it.rev, it.syncedUpdatedAt, it.hash) }
 
     override suspend fun put(provider: String, noteId: String, record: SyncRecord) =
-        db.syncState().put(SyncStateEntity(provider, noteId, record.rev, record.syncedUpdatedAt))
+        db.syncState().put(SyncStateEntity(provider, noteId, record.rev, record.syncedUpdatedAt, record.hash))
 }
