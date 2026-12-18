@@ -5,14 +5,20 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Only used while you record a voice note. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Only used to show reminders for notes that have a due date. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Only used to re-schedule note reminders after you restart the phone. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".NotesApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Notes">
 
@@ -31,12 +37,15 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <activity
             android:name=".widget.QuickCaptureActivity"
-            android:exported="false"
             android:excludeFromRecents="true"
+            android:exported="false"
             android:taskAffinity=""
             android:theme="@style/Theme.Notes.Capture"
             android:windowSoftInputMode="stateVisible|adjustResize" />
@@ -50,6 +59,38 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/quick_note_widget" />
+        </receiver>
+
+        <service
+            android:name=".system.QuickNoteTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_quick_note"
+            android:label="@string/quick_note_title"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
+
+        <receiver
+            android:name=".system.ReminderActionReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".system.SystemEventReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
         </receiver>
     </application>
 </manifest>

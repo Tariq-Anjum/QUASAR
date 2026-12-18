@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_note"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_note"
+        android:shortcutShortLabel="@string/shortcut_note_short"
+        android:shortcutLongLabel="@string/shortcut_note_long">
+        <intent
+            android:action="dev.localnotes.QUICK_NOTE"
+            android:targetPackage="dev.localnotes"
+            android:targetClass="dev.localnotes.widget.QuickCaptureActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="new_voice"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_voice"
+        android:shortcutShortLabel="@string/shortcut_voice_short"
+        android:shortcutLongLabel="@string/shortcut_voice_long">
+        <intent
+            android:action="dev.localnotes.NEW_VOICE"
+            android:targetPackage="dev.localnotes"
+            android:targetClass="dev.localnotes.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="new_checklist"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_checklist"
+        android:shortcutShortLabel="@string/shortcut_checklist_short"
+        android:shortcutLongLabel="@string/shortcut_checklist_long">
+        <intent
+            android:action="dev.localnotes.NEW_LIST"
+            android:targetPackage="dev.localnotes"
+            android:targetClass="dev.localnotes.MainActivity" />
+    </shortcut>
+</shortcuts>
