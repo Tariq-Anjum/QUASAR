@@ -1,10 +1,11 @@
 package dev.localnotes.core.docs
 
 import org.xml.sax.Attributes
-import org.xml.sax.InputSource
-import org.xml.sax.helpers.DefaultHandler
+import org.xml.sax.SAXException
+import org.xml.sax.ext.DefaultHandler2
 import java.io.ByteArrayInputStream
-import java.io.StringReader
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.SAXParserFactory
 
@@ -13,7 +14,9 @@ class DocError(message: String) : Exception(message)
 /** Pulls the words out of text, Word, PowerPoint and Excel files. PDF needs Android and is handled by the app. */
 object DocText {
     private val TEXT = setOf("txt", "md", "markdown", "csv", "tsv", "json", "xml", "yaml", "yml", "log", "ini", "html", "htm")
-    private const val MOST_XML = 40_000_000
+    private const val MOST_XML = 20_000_000
+    const val MOST_TEXT = 400_000
+    private const val MOST_INFLATED = 80_000_000
 
     fun canRead(name: String) = extension(name) in TEXT + setOf("docx", "pptx", "xlsx", "pdf")
     fun extension(name: String) = name.substringAfterLast('.', "").lowercase()
@@ -37,34 +40,60 @@ object DocText {
     private fun number(path: String) = path.filter { it.isDigit() }.toIntOrNull() ?: 0
 
     private fun parts(bytes: ByteArray, wanted: (String) -> Boolean): Map<String, ByteArray> {
+        if (!hasZipEnd(bytes)) throw DocError("This file is damaged or locked with a password.")
         val found = linkedMapOf<String, ByteArray>()
-        var left = MOST_XML
-        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                if (!wanted(entry.name)) continue
-                val out = java.io.ByteArrayOutputStream()
+        var inflated = 0L
+        var kept = 0L
+        try {
+            ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
                 val part = ByteArray(32 * 1024)
                 while (true) {
-                    val n = zip.read(part)
-                    if (n < 0) break
-                    left -= n
-                    if (left < 0) throw DocError("This file is too big to read here.")
-                    out.write(part, 0, n)
+                    val entry = zip.nextEntry ?: break
+                    val out = if (wanted(entry.name)) ByteArrayOutputStream() else null
+                    while (true) {
+                        val n = zip.read(part)
+                        if (n < 0) break
+                        inflated += n
+                        if (out != null) kept += n
+                        if (inflated > MOST_INFLATED || kept > MOST_XML) throw DocError("This file is too big to read here.")
+                        out?.write(part, 0, n)
+                    }
+                    if (out != null && found.put(entry.name, out.toByteArray()) != null) {
+                        throw DocError("This file is damaged.")
+                    }
                 }
-                found[entry.name] = out.toByteArray()
             }
+        } catch (_: IOException) {
+            throw DocError("This file is damaged.")
         }
         if (found.isEmpty()) throw DocError("This file is damaged or locked with a password.")
         return found
     }
 
-    private fun parse(xml: ByteArray, handler: DefaultHandler) =
-        SAXParserFactory.newInstance().apply { isNamespaceAware = true }.newSAXParser().parse(ByteArrayInputStream(xml), handler)
+    private fun hasZipEnd(bytes: ByteArray): Boolean {
+        for (i in bytes.size - 22 downTo maxOf(0, bytes.size - 65_557)) {
+            if (bytes[i] != 0x50.toByte() || bytes[i + 1] != 0x4b.toByte() ||
+                bytes[i + 2] != 5.toByte() || bytes[i + 3] != 6.toByte()) continue
+            val comment = (bytes[i + 20].toInt() and 255) + ((bytes[i + 21].toInt() and 255) shl 8)
+            if (i + 22 + comment == bytes.size) return true
+        }
+        return false
+    }
 
-    private abstract class Reader : DefaultHandler() {
-        // Never follow a link out of the document.
-        override fun resolveEntity(publicId: String?, systemId: String?) = InputSource(StringReader(""))
+    private fun parse(xml: ByteArray, handler: Reader) {
+        try {
+            val parser = SAXParserFactory.newInstance().apply { isNamespaceAware = true }.newSAXParser()
+            parser.setProperty("http://xml.org/sax/properties/lexical-handler", handler)
+            parser.parse(ByteArrayInputStream(xml), handler)
+        } catch (_: SAXException) {
+            throw DocError("This file is damaged.")
+        }
+    }
+
+    private abstract class Reader : DefaultHandler2() {
+        override fun startDTD(name: String?, publicId: String?, systemId: String?) {
+            throw SAXException("Office files must not contain a document type.")
+        }
     }
 
     /** Word and PowerPoint both keep words in "t", paragraphs in "p". */
@@ -91,9 +120,14 @@ object DocText {
         val files = parts(bytes) { it == "xl/sharedStrings.xml" || it.matches(Regex("xl/worksheets/sheet\\d+\\.xml")) }
         val shared = files["xl/sharedStrings.xml"]?.let(::sharedStrings).orEmpty()
         val sheets = files.filterKeys { it.startsWith("xl/worksheets/") }.entries.sortedBy { number(it.key) }
-        return sheets.mapIndexed { i, e ->
-            (if (sheets.size > 1) "## Sheet ${i + 1}\n" else "") + rows(e.value, shared)
-        }.joinToString("\n\n")
+        return buildString {
+            for ((i, entry) in sheets.withIndex()) {
+                if (isNotEmpty()) append("\n\n")
+                if (sheets.size > 1) append("## Sheet ${i + 1}\n")
+                append(rows(entry.value, shared))
+                if (length > MOST_TEXT) break
+            }
+        }
     }
 
     private fun sharedStrings(xml: ByteArray): List<String> {
@@ -128,7 +162,11 @@ object DocText {
                     "c" -> {
                         type = a.getValue("t").orEmpty()
                         val letters = a.getValue("r").orEmpty().takeWhile { it in 'A'..'Z' }
-                        column = if (letters.isEmpty()) column + 1 else letters.fold(0) { n, c -> n * 26 + (c - 'A' + 1) } - 1
+                        column = when {
+                            letters.isEmpty() -> column + 1
+                            letters.length > 3 -> 200
+                            else -> letters.fold(0) { n, c -> n * 26 + (c - 'A' + 1) } - 1
+                        }
                         value.clear()
                     }
                     "v", "t" -> inValue = true
@@ -141,7 +179,15 @@ object DocText {
                     "c" -> if (value.isNotEmpty() && column < 200) {
                         row[column] = if (type == "s") value.toString().toIntOrNull()?.let(shared::getOrNull).orEmpty() else value.toString()
                     }
-                    "row" -> if (row.isNotEmpty()) out.append((0..row.lastKey()).joinToString(" | ") { row[it].orEmpty() }).append('\n')
+                    "row" -> if (row.isNotEmpty() && out.length <= MOST_TEXT) {
+                        for (i in 0..row.lastKey()) {
+                            if (i > 0) out.append(" | ")
+                            val cell = row[i].orEmpty()
+                            out.append(cell, 0, minOf(cell.length, (MOST_TEXT + 1 - out.length).coerceAtLeast(0)))
+                            if (out.length > MOST_TEXT) break
+                        }
+                        out.append('\n')
+                    }
                 }
             }
         })

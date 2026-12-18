@@ -6,14 +6,18 @@ import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import dev.localnotes.core.docs.DocError
 import dev.localnotes.core.docs.DocText
 import dev.localnotes.system.Termux
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import java.io.File
 import java.io.InputStream
+import java.io.IOException
 
 /** A document's words, ready to read, save as a note or ask about. */
 data class Doc(val name: String, val text: String)
@@ -25,23 +29,37 @@ data class CloudFile(val path: String, val name: String, val folder: Boolean, va
  * which hides its files from other apps, comes through rclone in Termux with a read-only sign-in.
  */
 class Documents(private val context: Context, private val termux: Termux) {
+    private val indexLock = Mutex()
 
     suspend fun open(uri: Uri): Doc = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
-        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
+        var virtual = false
+        val name = resolver.query(uri, null, null, null, null)?.use { c ->
+            if (!c.moveToFirst()) return@use null
+            val size = c.getColumnIndex(OpenableColumns.SIZE)
+            if (size >= 0 && !c.isNull(size) && c.getLong(size) > MOST) throw DocError(TOO_BIG)
+            val flags = c.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
+            virtual = flags >= 0 && c.getInt(flags) and DocumentsContract.Document.FLAG_VIRTUAL_DOCUMENT != 0
+            c.getColumnIndex(OpenableColumns.DISPLAY_NAME).takeIf { it >= 0 }?.let(c::getString)
         } ?: "Document"
         val type = resolver.getType(uri).orEmpty()
-        // Google's own Docs, Sheets and Slides aren't files: Drive hands over an Office copy instead.
-        if (type.startsWith("application/vnd.google-apps")) {
+        // Google Docs, Sheets and Slides are virtual documents. Request an exported copy.
+        if (virtual || type.startsWith("application/vnd.google-apps.")) {
             val offered = resolver.getStreamTypes(uri, "*/*").orEmpty()
-            val (mime, ending) = COPIES.firstOrNull { it.first in offered } ?: throw DocError("Google Drive can't share this kind of file.")
-            val bytes = resolver.openTypedAssetFileDescriptor(uri, mime, null)?.use { it.createInputStream().use(::limited) }
-                ?: throw DocError("Couldn't open this file.")
-            return@withContext Doc(name, read("copy.$ending", bytes))
+            val candidates = if (offered.isEmpty()) COPIES.filter { it.second == GOOGLE[type] } else COPIES.filter { it.first in offered }
+            for ((mime, ending) in candidates) {
+                val bytes = try {
+                    resolver.openTypedAssetFileDescriptor(uri, mime, null)?.use { it.createInputStream().use(::limited) }
+                } catch (_: java.io.FileNotFoundException) {
+                    null
+                }
+                if (bytes != null) return@withContext Doc(name, read("copy.$ending", bytes))
+            }
+            throw DocError("Google Drive couldn't share a readable copy of this file.")
         }
-        val bytes = resolver.openInputStream(uri)?.use(::limited) ?: throw DocError("Couldn't open this file.")
         val named = if (DocText.canRead(name)) name else "$name." + (ENDINGS[type] ?: if (type.startsWith("text/")) "txt" else "")
+        if (!DocText.canRead(named)) throw DocError("QUASAR can't read this kind of file yet.")
+        val bytes = resolver.openInputStream(uri)?.use(::limited) ?: throw DocError("Couldn't open this file.")
         Doc(name, read(named, bytes))
     }
 
@@ -58,29 +76,37 @@ class Documents(private val context: Context, private val termux: Termux) {
     /** Every file name in OneDrive, fetched once a day and kept on the phone so searching is quick. */
     suspend fun oneDriveSearch(words: String): List<CloudFile> = withContext(Dispatchers.IO) {
         val saved = File(context.cacheDir, "onedrive-names.json")
-        if (!saved.exists() || System.currentTimeMillis() - saved.lastModified() > 24 * 60 * 60 * 1000) {
-            val part = File(context.cacheDir, "onedrive-names.part")
-            termux.run("index", "", "", 300) { input -> part.outputStream().use { input.copyTo(it) } }
-            part.renameTo(saved)
+        if (!saved.exists() || System.currentTimeMillis() - saved.lastModified() > DAY) {
+            indexLock.withLock {
+                if (!saved.exists() || System.currentTimeMillis() - saved.lastModified() > DAY) {
+                    val json = termux.text("index", seconds = 300)
+                    parse(json, "")
+                    val part = File.createTempFile("onedrive-names", ".part", context.cacheDir)
+                    try {
+                        part.writeText(json)
+                        if (!part.renameTo(saved)) throw DocError("Couldn't save the OneDrive list.")
+                    } finally {
+                        part.delete()
+                    }
+                }
+            }
         }
         val wanted = words.trim().lowercase().split(Regex("\\s+"))
         parse(saved.readText(), "").filter { f -> wanted.all { it in f.path.lowercase() } }.sortedBy { it.name.lowercase() }.take(200)
     }
 
-    private fun parse(json: String, parent: String): List<CloudFile> {
+    private fun parse(json: String, parent: String): List<CloudFile> = try {
         val list = JSONArray(json.ifBlank { "[]" })
-        return (0 until list.length()).map { i ->
+        (0 until list.length()).map { i ->
             val o = list.getJSONObject(i)
             CloudFile(listOf(parent, o.getString("Path")).filter { it.isNotEmpty() }.joinToString("/"), o.getString("Name"), o.optBoolean("IsDir"), o.optLong("Size"))
         }
+    } catch (_: org.json.JSONException) {
+        throw DocError("OneDrive gave QUASAR a list it couldn't read.")
     }
 
     private fun read(name: String, bytes: ByteArray): String {
-        val text = if (DocText.extension(name) == "pdf") pdf(bytes) else try {
-            DocText.extract(name, bytes)
-        } catch (_: org.xml.sax.SAXException) {
-            throw DocError("This file is damaged.")
-        }
+        val text = if (DocText.extension(name) == "pdf") pdf(bytes) else DocText.extract(name, bytes)
         return if (text.length <= MOST_TEXT) text else text.take(MOST_TEXT) + "\n\n(The rest is too long to show here.)"
     }
 
@@ -99,7 +125,7 @@ class Documents(private val context: Context, private val termux: Termux) {
             return out.toString().trim().ifEmpty { throw DocError("This PDF is a picture of a page, so there is no text to read.") }
         } catch (_: SecurityException) {
             throw DocError("This PDF is locked with a password.")
-        } catch (e: java.io.IOException) {
+        } catch (e: IOException) {
             throw DocError("This PDF is damaged.").apply { initCause(e) }
         } finally {
             file.delete()
@@ -111,13 +137,16 @@ class Documents(private val context: Context, private val termux: Termux) {
 
     private companion object {
         const val MOST = 40_000_000
-        const val MOST_TEXT = 400_000 // one note has to fit Android's 2 MB database window
+        const val MOST_TEXT = DocText.MOST_TEXT // one note has to fit Android's 2 MB database window
+        const val DAY = 24L * 60 * 60 * 1000
         const val TOO_BIG = "This file is bigger than 40 MB, too big to read here."
         const val OFFICE = "application/vnd.openxmlformats-officedocument."
         val ENDINGS = mapOf(
             "${OFFICE}wordprocessingml.document" to "docx", "${OFFICE}spreadsheetml.sheet" to "xlsx",
             "${OFFICE}presentationml.presentation" to "pptx", "application/pdf" to "pdf", "application/json" to "json",
         )
+        val GOOGLE = mapOf("application/vnd.google-apps.document" to "docx",
+            "application/vnd.google-apps.spreadsheet" to "xlsx", "application/vnd.google-apps.presentation" to "pptx")
         val COPIES = ENDINGS.entries.take(3).map { it.key to it.value } + ("application/pdf" to "pdf") + ("text/plain" to "txt")
     }
 }
