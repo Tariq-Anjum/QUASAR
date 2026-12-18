@@ -57,6 +57,7 @@ class SettingsStore(context: Context) {
 
     val secrets = SecretStore(context)
 
+    @Synchronized
     fun update(change: (AppSettings) -> AppSettings) {
         val next = change(_state.value)
         prefs.edit().apply {

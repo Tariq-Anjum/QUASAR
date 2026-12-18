@@ -96,6 +96,8 @@ class NotesRepository(private val db: NotesDatabase) : LocalNoteStore {
     suspend fun createFolder(name: String, parentId: String?): Folder =
         Folder(name = name.trim(), parentId = parentId).also { folders.put(it.toEntity()) }
 
+    suspend fun allFolders(): List<Folder> = folders.all().map { it.toModel() }
+
     suspend fun renameFolder(id: String, name: String) {
         folders.get(id)?.let { folders.put(it.copy(name = name.trim())) }
     }
@@ -133,6 +135,8 @@ class NotesRepository(private val db: NotesDatabase) : LocalNoteStore {
         val existing = notes.get(note.id)
         notes.put(note.copy(audioFile = existing?.audioFile ?: note.audioFile).toEntity())
     }
+
+    suspend fun putFromBackup(note: Note) = notes.put(note.toEntity())
 
     private fun escapeLike(s: String) = s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 

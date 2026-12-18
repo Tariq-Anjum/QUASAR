@@ -32,7 +32,7 @@ class BackupKey(val salt: ByteArray, val bytes: ByteArray)
  */
 object BackupFile {
     private val MAGIC = "QUASAR1\n".toByteArray()
-    private const val HEADER = 8 + 16 + 12 + 32
+    const val HEADER_BYTES = 8 + 16 + 12 + 32
     private const val PIECE = 64 * 1024
     private const val TAG = 16
     private const val MEMORY_KIB = 64 * 1024 // RFC 9106, second recommended option
@@ -41,12 +41,12 @@ object BackupFile {
 
     fun newKey(password: String): BackupKey {
         val salt = random(16)
-        return BackupKey(salt, derive(password, salt, MEMORY_KIB, PASSES, LANES))
+        return BackupKey(salt, derive(password, salt))
     }
 
     /** Closing the returned stream finishes the file; without that it does not open again. */
     fun encrypt(key: BackupKey, out: OutputStream): OutputStream {
-        val header = ByteArrayOutputStream(HEADER).also { bytes ->
+        val header = ByteArrayOutputStream(HEADER_BYTES).also { bytes ->
             DataOutputStream(bytes).apply {
                 write(MAGIC); write(key.salt); writeInt(MEMORY_KIB); writeInt(PASSES); writeInt(LANES); write(random(32))
             }
@@ -56,31 +56,39 @@ object BackupFile {
     }
 
     fun decrypt(password: String, input: InputStream): InputStream =
-        open(input) { salt, memory, passes, lanes -> derive(password, salt, memory, passes, lanes) }
+        open(input, { salt -> derive(password, salt) })
 
     /** Opens a file just made with [key]: used to check a backup before it is trusted. */
-    fun decrypt(key: BackupKey, input: InputStream): InputStream = open(input) { _, _, _, _ -> key.bytes }
+    fun decrypt(key: BackupKey, input: InputStream): InputStream = open(input, { key.bytes }, wipe = false)
 
-    private fun open(input: InputStream, key: (ByteArray, Int, Int, Int) -> ByteArray): InputStream {
-        val header = ByteArray(HEADER)
-        if (readFully(input, header) < HEADER || !header.copyOf(MAGIC.size).contentEquals(MAGIC)) {
+    private fun open(input: InputStream, key: (ByteArray) -> ByteArray, wipe: Boolean = true): InputStream {
+        val header = ByteArray(HEADER_BYTES)
+        if (readFully(input, header) < HEADER_BYTES || !header.copyOf(MAGIC.size).contentEquals(MAGIC)) {
             throw BackupError("That isn't a QUASAR backup.")
         }
-        val fields = DataInputStream(header.inputStream(MAGIC.size, HEADER - MAGIC.size))
+        val fields = DataInputStream(header.inputStream(MAGIC.size, HEADER_BYTES - MAGIC.size))
         val salt = ByteArray(16).also(fields::readFully)
         val memory = fields.readInt()
         val passes = fields.readInt()
         val lanes = fields.readInt()
         // The header is not checked until the first piece opens, so a bad file must not ask for endless work.
-        if (memory !in 8 * 1024..256 * 1024 || passes !in 1..10 || lanes !in 1..8) throw BackupError("This backup is damaged.")
-        return Opener(PushbackInputStream(input), Pieces(key(salt, memory, passes, lanes), header, Cipher.DECRYPT_MODE))
+        if (memory != MEMORY_KIB || passes != PASSES || lanes != LANES) throw BackupError("This backup is damaged.")
+        val bytes = key(salt)
+        return try {
+            Opener(PushbackInputStream(input), Pieces(bytes, header, Cipher.DECRYPT_MODE))
+        } finally {
+            if (wipe) bytes.fill(0)
+        }
     }
 
-    private fun derive(password: String, salt: ByteArray, memory: Int, passes: Int, lanes: Int): ByteArray {
+    private fun derive(password: String, salt: ByteArray): ByteArray {
         val params = Argon2Parameters.Builder(Argon2Parameters.ARGON2_id).withVersion(Argon2Parameters.ARGON2_VERSION_13)
-            .withSalt(salt).withMemoryAsKB(memory).withIterations(passes).withParallelism(lanes).build()
-        return ByteArray(32).also { out ->
-            Argon2BytesGenerator().apply { init(params) }.generateBytes(password.toByteArray(Charsets.UTF_8), out)
+            .withSalt(salt).withMemoryAsKB(MEMORY_KIB).withIterations(PASSES).withParallelism(LANES).build()
+        val input = password.toByteArray(Charsets.UTF_8)
+        return try {
+            ByteArray(32).also { out -> Argon2BytesGenerator().apply { init(params) }.generateBytes(input, out) }
+        } finally {
+            input.fill(0)
         }
     }
 
