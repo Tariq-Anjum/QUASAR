@@ -1,6 +1,6 @@
 # ☁️ How sync works
 
-Your notes always live on your phone. Sync keeps an extra copy somewhere else, so you have a backup and can read your notes on other devices.
+Your notes always live on your phone. Sync keeps an extra copy somewhere else, so you can read your notes on other devices. To save a password-locked copy with recordings, use [Backup](BACKUP.md).
 
 ## One note, one file
 
@@ -36,27 +36,26 @@ A deleted note stays in the bin for 30 days and the deletion is passed on to you
 
 Recordings stay on the phone. The text written from them is synced.
 
-## Setting up OB1 (Supabase)
+## Setting up Supabase
 
-> [!WARNING]
-> The key in step 3 opens **everything** in its project. Make a new, free Supabase project only for QUASAR. Don't use one that already holds other data, such as your main OB1 memory.
+Make a new Supabase project just for QUASAR. The secret key gives full access to the project, including other tables you might add later.
 
-1. Open that new Supabase project and go to **SQL Editor**.
-2. Paste this and press **Run**:
+1. Open **SQL Editor** in your new project.
+2. Paste this setup SQL and press **Run**:
 
    ```sql
-   create table notes_sync (
+   create table if not exists notes_sync (
      id text primary key,
      content text,
      rev text,
      updated_at timestamptz default now()
    );
    alter table notes_sync enable row level security;
-   create policy "owner only" on notes_sync
-     for all to service_role using (true) with check (true);
+   revoke all on notes_sync from anon, authenticated;
+   grant select, insert, update, delete on notes_sync to service_role;
    ```
 
-3. In **Project Settings → API**, copy the **Project URL** and the **service role** key.
-4. In QUASAR go to **Settings → Sync → OB1**, paste both, and tap **Sync now**.
+3. Open **Settings → API Keys** and copy or create a **Secret key**. A legacy **service_role** key works too. Get the **Project URL** from the project's Connect panel.
+4. In QUASAR open **Settings → Sync → Supabase**, paste the Project URL and your key, and tap **Sync now**.
 
-The service role key can read and write everything in that project, so keep it only on your own phone. QUASAR stores it locked with the phone's security chip.
+Keep the key on your own phone. QUASAR locks it with Android Keystore. Supabase keeps a readable copy of your notes in the project.

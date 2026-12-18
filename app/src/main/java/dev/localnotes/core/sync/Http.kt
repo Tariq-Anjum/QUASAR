@@ -15,9 +15,11 @@ object Http {
         url: String,
         headers: Map<String, String> = emptyMap(),
         body: String? = null,
+        followRedirects: Boolean = true,
     ): String = withContext(Dispatchers.IO) {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
+            instanceFollowRedirects = followRedirects
             connectTimeout = 15_000
             readTimeout = 60_000
             headers.forEach { (k, v) -> setRequestProperty(k, v) }
@@ -33,7 +35,10 @@ object Http {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) throw HttpException(code, "HTTP $code: ${text.take(300)}")
+            if (code !in 200..299) {
+                val detail = if (followRedirects) "HTTP $code: ${text.take(300)}" else "Supabase couldn't sync the notes (HTTP $code)."
+                throw HttpException(code, detail)
+            }
             text
         } finally {
             conn.disconnect()
