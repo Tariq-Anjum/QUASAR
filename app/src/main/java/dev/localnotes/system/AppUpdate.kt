@@ -33,7 +33,7 @@ internal object AppUpdate {
     private const val MOST_TEXT = 200_000L
     private const val HOPS = 5
 
-    class Release(val version: String, val notes: String, val size: Long, val apkUrl: String, val sumsUrl: String)
+    data class Release(val version: String, val notes: String, val size: Long, val apkUrl: String, val sumsUrl: String)
 
     fun version(c: Context): String =
         c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "?"
