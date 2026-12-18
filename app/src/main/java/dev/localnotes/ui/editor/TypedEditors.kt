@@ -8,29 +8,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Event
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -39,9 +32,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
@@ -56,24 +51,22 @@ import dev.localnotes.core.content.Itinerary
 import dev.localnotes.core.content.Mood
 import dev.localnotes.core.content.Stop
 import dev.localnotes.core.model.Note
-import dev.localnotes.ui.components.MarkdownView
-import java.text.DateFormat
+import dev.localnotes.ui.components.*
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Date
 
 // ---------- Markdown ----------
 
 @Composable
 fun MarkdownEditor(n: Note, vm: EditorViewModel) {
-    var preview by remember { mutableStateOf(n.body.isNotBlank()) }
-    SingleChoiceSegmentedButtonRow(Modifier.padding(vertical = 8.dp)) {
-        SegmentedButton(!preview, { preview = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Write") }
-        SegmentedButton(preview, { preview = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Read") }
+    var preview by rememberSaveable { mutableStateOf(n.body.isNotBlank()) }
+    Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Choice("Write", !preview) { preview = false }
+        Choice("Read", preview) { preview = true }
     }
     if (preview) {
         MarkdownView(n.body, Modifier.fillMaxWidth().heightIn(min = 200.dp).padding(vertical = 8.dp), onToggleTask = { i ->
@@ -107,14 +100,14 @@ fun toggleTaskLine(body: String, index: Int): String {
 @Composable
 fun ChecklistEditor(n: Note, vm: EditorViewModel, withDue: Boolean) {
     val items = Checklist.parse(n.body)
-    var newText by remember { mutableStateOf("") }
-    var pickDate by remember { mutableStateOf(false) }
-    var hideDone by remember { mutableStateOf(false) }
+    var newText by rememberSaveable { mutableStateOf("") }
+    var pickDate by rememberSaveable { mutableStateOf(false) }
+    var hideDone by rememberSaveable { mutableStateOf(false) }
     fun set(list: List<ChecklistItem>) = vm.update { it.copy(body = Checklist.serialize(list)) }
 
-    if (withDue) Row(verticalAlignment = Alignment.CenterVertically) {
+    if (withDue) FlowRow {
         AssistChip(onClick = { pickDate = true }, leadingIcon = { Icon(Icons.Outlined.Event, null) },
-            label = { Text(n.dueAt?.let { "Due " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it)) } ?: "Add a due date") })
+            label = { Text(n.dueAt?.let(::dueLabel) ?: "Add a due date") })
         if (n.dueAt != null) IconButton({ vm.update { it.copy(dueAt = null) } }) { Icon(Icons.Outlined.Close, "Remove due date") }
     }
     val (done, total) = Checklist.progress(items)
@@ -125,7 +118,8 @@ fun ChecklistEditor(n: Note, vm: EditorViewModel, withDue: Boolean) {
     items.forEachIndexed { i, item ->
         if (hideDone && item.done) return@forEachIndexed
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(item.done, { c -> set(items.toMutableList().also { it[i] = item.copy(done = c) }) })
+            Checkbox(item.done, { c -> set(items.toMutableList().also { it[i] = item.copy(done = c) }) },
+                Modifier.semantics { contentDescription = item.text })
             TextField(
                 value = item.text, onValueChange = { t -> set(items.toMutableList().also { it[i] = item.copy(text = t.replace("\n", " ")) }) },
                 colors = plainField(), modifier = Modifier.weight(1f),
@@ -135,12 +129,15 @@ fun ChecklistEditor(n: Note, vm: EditorViewModel, withDue: Boolean) {
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.Add, null, Modifier.padding(12.dp))
+        fun add() {
+            if (newText.isNotBlank()) { set(items + ChecklistItem(newText.trim())); newText = "" }
+        }
+        IconButton(::add, enabled = newText.isNotBlank()) { Icon(Icons.Outlined.Add, "Add item") }
         TextField(
             value = newText, onValueChange = { newText = it }, placeholder = { Text("Add an item") }, singleLine = true,
             colors = plainField(), modifier = Modifier.weight(1f),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { if (newText.isNotBlank()) { set(items + ChecklistItem(newText.trim())); newText = "" } }),
+            keyboardActions = KeyboardActions(onNext = { add() }),
         )
     }
     if (pickDate) {
@@ -161,10 +158,11 @@ fun DiaryEditor(n: Note, vm: EditorViewModel) {
         color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 4.dp))
     val mood = Diary.mood(n.data)
     Text("How was today?", style = MaterialTheme.typography.labelLarge)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Mood.entries.forEach { m ->
-            FilterChip(selected = mood == m, onClick = { vm.update { it.copy(data = Diary.withMood(it.data, if (mood == m) null else m)) } },
-                label = { Text(moodEmoji(m) + " " + m.label) })
+            Choice(m.label, mood == m) {
+                vm.update { it.copy(data = Diary.withMood(it.data, if (mood == m) null else m)) }
+            }
         }
     }
     TextField(
@@ -174,41 +172,40 @@ fun DiaryEditor(n: Note, vm: EditorViewModel) {
     )
 }
 
-fun moodEmoji(m: Mood) = when (m) { Mood.GREAT -> "😄"; Mood.GOOD -> "🙂"; Mood.OKAY -> "😐"; Mood.LOW -> "😕"; Mood.BAD -> "😞" }
-
 // ---------- Budget ----------
 
 @Composable
 fun BudgetEditor(n: Note, vm: EditorViewModel) {
     val budget = Budget.fromJson(n.data)
     fun set(b: Budget) = vm.update { it.copy(data = b.toJson()) }
-    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Total("Money in", budget.income.toPlainString(), Modifier.weight(1f))
-            Total("Money out", budget.expenses.toPlainString(), Modifier.weight(1f))
-            Total("Left", budget.balance.toPlainString(), Modifier.weight(1f), negative = budget.balance.signum() < 0)
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).glass().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Total("Left", "${budget.currency} ${budget.balance.toPlainString()}", Modifier, negative = budget.balance.signum() < 0)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Total("Money in", budget.income.toPlainString(), Modifier)
+            Total("Money out", budget.expenses.toPlainString(), Modifier)
         }
     }
     OutlinedTextField(budget.currency, { c -> set(budget.copy(currency = c.uppercase().take(4))) }, label = { Text("Currency") },
-        singleLine = true, modifier = Modifier.width(140.dp))
+        singleLine = true, modifier = Modifier.fillMaxWidth())
     budget.entries.forEachIndexed { i, e ->
         fun put(x: BudgetEntry) = set(budget.copy(entries = budget.entries.toMutableList().also { it[i] = x }))
         Column(Modifier.padding(vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(e.label, { put(e.copy(label = it)) }, label = { Text("What") }, singleLine = true, modifier = Modifier.weight(1.4f))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(e.label, { put(e.copy(label = it)) }, label = { Text("What") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(e.amount, { put(e.copy(amount = it.filter { c -> c.isDigit() || c == '.' || c == ',' })) }, label = { Text("Amount") },
-                    singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                IconButton({ set(budget.copy(entries = budget.entries.toMutableList().also { it.removeAt(i) })) }) { Icon(Icons.Outlined.Close, "Remove") }
+                    singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                OutlinedTextField(e.category, { put(e.copy(category = it)) }, placeholder = { Text("Category") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(e.kind == EntryKind.EXPENSE, { put(e.copy(kind = EntryKind.EXPENSE)) }, label = { Text("Out") })
-                FilterChip(e.kind == EntryKind.INCOME, { put(e.copy(kind = EntryKind.INCOME)) }, label = { Text("In") })
-                OutlinedTextField(e.category, { put(e.copy(category = it)) }, placeholder = { Text("Category") }, singleLine = true, modifier = Modifier.weight(1f))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice("Out", e.kind == EntryKind.EXPENSE) { put(e.copy(kind = EntryKind.EXPENSE)) }
+                Choice("In", e.kind == EntryKind.INCOME) { put(e.copy(kind = EntryKind.INCOME)) }
+                IconButton({ set(budget.copy(entries = budget.entries.toMutableList().also { it.removeAt(i) })) }) { Icon(Icons.Outlined.Close, "Remove entry") }
             }
         }
         HorizontalDivider()
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
         TextButton({ set(budget.copy(entries = budget.entries + BudgetEntry(kind = EntryKind.EXPENSE))) }) { Text("+ Money out") }
         TextButton({ set(budget.copy(entries = budget.entries + BudgetEntry(kind = EntryKind.INCOME))) }) { Text("+ Money in") }
     }
@@ -240,9 +237,9 @@ fun ItineraryEditor(n: Note, vm: EditorViewModel) {
         Text(prettyDay(day), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
         stops.forEach { s ->
             val index = itin.stops.indexOf(s)
-            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), onClick = { editing = index to s }) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 3.dp).glass().press({ editing = index to s })) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.time.ifBlank { "—" }, Modifier.width(56.dp), style = MaterialTheme.typography.labelLarge)
+                    Text(s.time.ifBlank { "—" }, Modifier.padding(end = 12.dp), style = MaterialTheme.typography.labelLarge)
                     Column(Modifier.weight(1f)) {
                         Text(s.place.ifBlank { "Somewhere" }, style = MaterialTheme.typography.bodyLarge)
                         if (s.notes.isNotBlank()) Text(s.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -255,15 +252,15 @@ fun ItineraryEditor(n: Note, vm: EditorViewModel) {
 
     editing?.let { (index, stop) ->
         var s by remember(index) { mutableStateOf(stop) }
-        var pickDate by remember { mutableStateOf(false) }
-        AlertDialog(
+        var pickDate by rememberSaveable { mutableStateOf(false) }
+        GlassDialog(
             onDismissRequest = { editing = null },
             title = { Text(if (index < 0) "New stop" else "Edit stop") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AssistChip(onClick = { pickDate = true }, leadingIcon = { Icon(Icons.Outlined.Event, null) }, label = { Text(if (s.date.isBlank()) "Pick a day" else prettyDay(s.date)) })
                     OutlinedTextField(s.time, { t -> s = s.copy(time = t.filter { c -> c.isDigit() || c == ':' }.take(5)) }, label = { Text("Time, like 09:30") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text))
                     OutlinedTextField(s.place, { s = s.copy(place = it) }, label = { Text("Place") }, singleLine = true)
                     OutlinedTextField(s.notes, { s = s.copy(notes = it) }, label = { Text("Notes, bookings, tickets") })
                     if (index >= 0) TextButton({ set(itin.stops.toMutableList().also { l -> l.removeAt(index) }); editing = null }) {

@@ -11,6 +11,7 @@ import dev.localnotes.data.NoteFilter
 import dev.localnotes.data.SyncStatus
 import dev.localnotes.widget.QuickNoteWidget
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,6 +41,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val syncStatus: StateFlow<SyncStatus> = app.sync.status
     val settings = app.settings.state
 
+    val deleted = Channel<String>(Channel.BUFFERED)
+
     private var syncedOnOpen = false
     fun syncOnOpenOnce() {
         if (syncedOnOpen) return
@@ -57,7 +60,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         return repo.create(type, folderId = folderId, body = body, tags = tags).id
     }
 
-    fun trash(id: String) = viewModelScope.launch { repo.moveToTrash(id); refreshWidget() }
+    fun trash(id: String) = viewModelScope.launch { repo.moveToTrash(id); refreshWidget(); deleted.send(id) }
     fun restore(id: String) = viewModelScope.launch { repo.restore(id); refreshWidget() }
     fun deleteForever(id: String) = viewModelScope.launch { repo.deleteForever(listOf(id)) }
     fun togglePin(note: Note) = viewModelScope.launch { repo.setPinned(note.id, !note.pinned); refreshWidget() }

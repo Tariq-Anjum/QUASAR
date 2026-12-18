@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import dev.localnotes.core.model.NoteType
@@ -158,11 +159,16 @@ fun GlassTheme(settings: AppSettings, content: @Composable () -> Unit) {
         )
     }
     val type = Typography()
+    val direction = TextDirection.Content
     val typography = type.copy(
-        headlineLarge = type.headlineLarge.copy(fontWeight = FontWeight.Bold, letterSpacing = (-1).sp),
-        headlineSmall = type.headlineSmall.copy(fontWeight = FontWeight.Bold),
-        titleMedium = type.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp),
-        bodyLarge = type.bodyLarge.copy(fontSize = 17.sp, lineHeight = 26.sp),
+        bodyMedium = type.bodyMedium.copy(textDirection = direction),
+        bodySmall = type.bodySmall.copy(textDirection = direction),
+        labelMedium = type.labelMedium.copy(textDirection = direction),
+        labelLarge = type.labelLarge.copy(textDirection = direction),
+        headlineLarge = type.headlineLarge.copy(textDirection = direction, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp),
+        headlineSmall = type.headlineSmall.copy(textDirection = direction, fontWeight = FontWeight.Bold),
+        titleMedium = type.titleMedium.copy(textDirection = direction, fontWeight = FontWeight.Bold, fontSize = 18.sp),
+        bodyLarge = type.bodyLarge.copy(textDirection = direction, fontSize = 17.sp, lineHeight = 26.sp),
     )
     MaterialTheme(colorScheme = scheme, typography = typography) {
         CompositionLocalProvider(LocalGlass provides glass, LocalContentColor provides glass.ink, content = content)

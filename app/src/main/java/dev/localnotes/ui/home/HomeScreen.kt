@@ -1,103 +1,54 @@
 package dev.localnotes.ui.home
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CreateNewFolder
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Label
-import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.StickyNote2
-import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberDrawerState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
-import dev.localnotes.core.content.Budget
-import dev.localnotes.core.content.Checklist
-import dev.localnotes.core.content.Diary
-import dev.localnotes.core.content.Itinerary
-import dev.localnotes.core.content.Markdown
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import dev.localnotes.core.content.*
 import dev.localnotes.core.model.Folder
 import dev.localnotes.core.model.Note
 import dev.localnotes.core.model.NoteType
 import dev.localnotes.data.NoteFilter
 import dev.localnotes.data.SyncStatus
-import dev.localnotes.ui.components.blurb
-import dev.localnotes.ui.components.icon
-import dev.localnotes.ui.theme.accent
+import dev.localnotes.ui.components.*
+import dev.localnotes.ui.theme.*
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlinx.coroutines.launch
-import java.text.DateFormat
-import java.util.Date
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class Sheet { NEW, BROWSE }
+
 @Composable
 fun HomeScreen(
     onOpen: (String) -> Unit,
     onSettings: () -> Unit,
     startFilter: NoteFilter? = null,
-    vm: HomeViewModel = viewModel(),
+    vm: HomeViewModel,
 ) {
     val notes by vm.notes.collectAsState()
     val folders by vm.folders.collectAsState()
@@ -105,115 +56,107 @@ fun HomeScreen(
     val filter by vm.filter.collectAsState()
     val query by vm.query.collectAsState()
     val sync by vm.syncStatus.collectAsState()
-    val drawer = rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    var showPicker by remember { mutableStateOf(false) }
-    var searching by remember { mutableStateOf(false) }
+    val layer = rememberLayerBackdrop()
+    var sheet by rememberSaveable { mutableStateOf<Sheet?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
     var folderDialog by remember { mutableStateOf<FolderDialog?>(null) }
     var moveNote by remember { mutableStateOf<Note?>(null) }
+    val list = rememberLazyListState()
+    var panelHeight by remember { mutableIntStateOf(0) }
+    val trash = filter == NoteFilter.Trash
 
     LaunchedEffect(startFilter) { if (startFilter != null) vm.filter.value = startFilter }
     LaunchedEffect(Unit) { vm.syncOnOpenOnce() }
-
-    fun trashWithUndo(note: Note) {
-        vm.trash(note.id)
-        scope.launch {
-            val r = snackbar.showSnackbar("Moved to the bin", actionLabel = "Undo")
-            if (r == SnackbarResult.ActionPerformed) vm.restore(note.id)
+    LaunchedEffect(vm) {
+        for (id in vm.deleted) {
+            if (snackbar.showSnackbar("Moved to the bin", "Undo", duration = SnackbarDuration.Long)
+                == SnackbarResult.ActionPerformed) vm.restore(id)
         }
     }
-
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        drawerContent = {
-            Drawer(
-                filter = filter, folders = folders, tags = tags,
-                onPick = { vm.filter.value = it; scope.launch { drawer.close() } },
-                onNewFolder = { folderDialog = FolderDialog.New(null) },
-                onFolderMenu = { folderDialog = FolderDialog.Edit(it) },
-                onSettings = { scope.launch { drawer.close() }; onSettings() },
-            )
-        },
-    ) {
-        Scaffold(
-            snackbarHost = { SnackbarHost(snackbar) },
-            topBar = {
-                TopAppBar(
-                    navigationIcon = { IconButton({ scope.launch { drawer.open() } }) { Icon(Icons.Outlined.Menu, "Menu") } },
-                    title = {
-                        if (searching) TextField(
-                            value = query, onValueChange = { vm.query.value = it },
-                            placeholder = { Text("Search notes") }, singleLine = true,
-                            colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) else Text(filterTitle(filter, folders))
-                    },
-                    actions = {
-                        IconButton({ searching = !searching; if (!searching) vm.query.value = "" }) { Icon(Icons.Outlined.Search, "Search") }
-                        IconButton(vm::syncNow) { Icon(Icons.Outlined.Sync, "Sync now") }
-                    },
-                )
-            },
-            floatingActionButton = {
-                if (filter != NoteFilter.Trash) ExtendedFloatingActionButton(
-                    onClick = { showPicker = true },
-                    icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("New") },
-                )
-            },
-        ) { pad ->
-            Column(Modifier.padding(pad).fillMaxSize()) {
-                if (sync is SyncStatus.Running) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (filter == NoteFilter.Trash && notes.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Notes here are removed for good after 30 days.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                        TextButton(vm::emptyTrash) { Text("Empty bin") }
-                    }
-                }
-                if (notes.isEmpty()) EmptyState(filter, query)
-                else LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Adaptive(170.dp),
-                    contentPadding = PaddingValues(12.dp, 8.dp, 12.dp, 96.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalItemSpacing = 10.dp,
-                ) {
-                    items(notes, key = { it.id }) { note ->
-                        NoteCard(
-                            note = note, folders = folders, inTrash = filter == NoteFilter.Trash,
-                            onOpen = { onOpen(note.id) },
-                            onPin = { vm.togglePin(note) },
-                            onMove = { moveNote = note },
-                            onTrash = { trashWithUndo(note) },
-                            onRestore = { vm.restore(note.id) },
-                            onDeleteForever = { vm.deleteForever(note.id) },
-                        )
-                    }
-                }
-            }
-        }
+    fun pick(f: NoteFilter) {
+        sheet = null
+        searching = false
+        vm.query.value = ""
+        vm.filter.value = f
+        scope.launch { list.scrollToItem(0) }
     }
-
-    if (showPicker) ModalBottomSheet(onDismissRequest = { showPicker = false }) {
-        Text("What do you want to make?", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
-        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
-            items(NoteType.entries) { t ->
-                ListItem(
-                    leadingContent = {
-                        Box(Modifier.size(40.dp).background(t.accent().copy(alpha = 0.2f), CircleShape), contentAlignment = Alignment.Center) {
-                            Icon(t.icon, null, tint = t.accent())
+    BackHandler(searching || filter != NoteFilter.All) { pick(if (searching) filter else NoteFilter.All) }
+    Box(Modifier.fillMaxSize()) {
+        val base = if (sheet == null) Modifier else Modifier.clearAndSetSemantics {}
+        Column(base.fillMaxSize().layerBackdrop(layer).wallpaper().safeDrawingPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            if (sync is SyncStatus.Running) LinearProgressIndicator(Modifier.fillMaxWidth())
+            LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(), state = list,
+                contentPadding = PaddingValues(16.dp, if (searching) with(LocalDensity.current) {
+                    panelHeight.toDp()
+                } else 12.dp, 16.dp, if (searching) 32.dp else 112.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    if (searching) {
+                        Text(if (query.isBlank()) "Recent notes" else if (notes.size == 1) "1 result" else "${notes.size} results",
+                            style = MaterialTheme.typography.titleMedium)
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM")),
+                                    style = MaterialTheme.typography.labelLarge, color = LocalGlass.current.muted)
+                                Text(filterTitle(filter, folders), style = MaterialTheme.typography.headlineLarge,
+                                    modifier = Modifier.semantics { heading() })
+                            }
+                            RoundButton(Icons.Outlined.Sync, "Sync now") { vm.syncNow() }
+                            RoundButton(Icons.Outlined.Settings, "Settings", onClick = onSettings)
                         }
-                    },
-                    headlineContent = { Text(t.label) },
-                    supportingContent = { Text(t.blurb) },
-                    modifier = Modifier.combinedClickableCompat {
-                        showPicker = false
-                        scope.launch { onOpen(vm.newNote(t)) }
-                    },
-                )
+                        if (trash && notes.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Notes stay here for 30 days.", Modifier.weight(1f))
+                            TextButton(vm::emptyTrash) { Text("Empty bin") }
+                        }
+                    }
+                }
+                if (notes.isEmpty()) item { EmptyState(filter, query) }
+                items(notes, key = { it.id }) { note ->
+                    NoteCard(note, folders, trash, onOpen = { onOpen(note.id) },
+                        onPin = { vm.togglePin(note) }, onMove = { moveNote = note },
+                        onTrash = { vm.trash(note.id) }, onRestore = { vm.restore(note.id) },
+                        onDeleteForever = { vm.deleteForever(note.id) })
+                }
+            }
+        }
+        if (searching) Box(Modifier.align(Alignment.TopCenter).safeDrawingPadding()) {
+            SearchPanel(query, filterTitle(filter, folders), layer, Modifier.onSizeChanged { panelHeight = it.height },
+                { vm.query.value = it }, { pick(filter) })
+        }
+        if (sheet == null) Column(Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
+            .widthIn(max = 510.dp).padding(16.dp)) {
+            SnackbarHost(snackbar)
+            if (!searching) Dock(layer, filter, ::pick, { sheet = it }, {
+                searching = true
+                scope.launch { list.scrollToItem(0) }
+            })
+        }
+        sheet?.let { panel ->
+            BackHandler { sheet = null }
+            Box(Modifier.fillMaxSize().background(LocalGlass.current.scrim)
+                .clickable(interactionSource = null, indication = null) { sheet = null }.clearAndSetSemantics {})
+            val title = if (panel == Sheet.NEW) "New note" else "Browse"
+            Column(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(12.dp)
+                .widthIn(max = 600.dp).fillMaxWidth().glass(Bar, layer).semantics { paneTitle = title }
+                .padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(title, style = MaterialTheme.typography.headlineSmall)
+                Box(Modifier.weight(1f, fill = false)) {
+                    if (panel == Sheet.NEW) NewTiles { type ->
+                        sheet = null
+                        scope.launch { onOpen(vm.newNote(type)) }
+                    } else Browse(filter, folders, tags, ::pick,
+                        { folderDialog = FolderDialog.New(null) }, { folderDialog = FolderDialog.Edit(it) })
+                }
+                Box(Modifier.align(Alignment.CenterHorizontally)) {
+                    RoundButton(Icons.Outlined.Close, "Close") { sheet = null }
+                }
             }
         }
     }
-
     folderDialog?.let { d ->
         FolderEditDialog(d, folders,
             onDismiss = { folderDialog = null },
@@ -223,38 +166,97 @@ fun HomeScreen(
             onAddSub = { parent -> folderDialog = FolderDialog.New(parent) },
         )
     }
-
     moveNote?.let { n ->
-        FolderPickerDialog(folders, current = n.folderId, onDismiss = { moveNote = null }, onPick = { vm.move(n.id, it); moveNote = null })
+        FolderPickerDialog(folders, n.folderId, { moveNote = null }) { vm.move(n.id, it); moveNote = null }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.combinedClickableCompat(onClick: () -> Unit) = this.then(Modifier.combinedClickable(onClick = onClick))
+@Composable
+private fun Dock(layer: LayerBackdrop, filter: NoteFilter, pick: (NoteFilter) -> Unit, open: (Sheet) -> Unit, search: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val labels = maxWidth >= 400.dp && LocalDensity.current.fontScale <= 1.12f
+        val wide = maxWidth >= 340.dp && LocalDensity.current.fontScale <= 1.3f
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).glass(Bar, layer).padding(6.dp)) {
+                @Composable
+                fun Place(label: String, icon: ImageVector, active: Boolean = false, click: () -> Unit) {
+                    val bg = if (active) Modifier.background(LocalGlass.current.on, Bar) else Modifier
+                    val ink = if (active) LocalGlass.current.onInk else LocalGlass.current.ink
+                    Column(Modifier.weight(1f).height(54.dp).then(bg).semantics { selected = active }
+                        .press(click), Arrangement.Center, Alignment.CenterHorizontally) {
+                        Icon(icon, if (labels) null else label, tint = ink)
+                        if (labels) Text(label, style = MaterialTheme.typography.labelMedium, color = ink)
+                    }
+                }
+                Place("Notes", Icons.AutoMirrored.Outlined.StickyNote2, filter == NoteFilter.All) { pick(NoteFilter.All) }
+                Place("Pinned", Icons.Outlined.PushPin, filter == NoteFilter.Pinned) { pick(NoteFilter.Pinned) }
+                Place("Browse", Icons.Outlined.Folder, filter != NoteFilter.All && filter != NoteFilter.Pinned) { open(Sheet.BROWSE) }
+                if (filter != NoteFilter.Trash) Place("Search", Icons.Outlined.Search, click = search)
+            }
+            if (filter != NoteFilter.Trash) Row(Modifier.height(64.dp).width(if (wide) 104.dp else 60.dp)
+                .glass(Bar, active = true).press({ open(Sheet.NEW) }), Arrangement.Center, Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Add, if (wide) null else "New note", tint = LocalGlass.current.onInk)
+                if (wide) Text("New", style = MaterialTheme.typography.titleMedium, color = LocalGlass.current.onInk)
+            }
+        }
+    }
+}
 
-private fun filterTitle(f: NoteFilter, folders: List<Folder>) = when (f) {
-    NoteFilter.All -> "All notes"
-    NoteFilter.Pinned -> "Pinned"
-    NoteFilter.Trash -> "Bin"
-    is NoteFilter.OfType -> f.type.label
-    is NoteFilter.InFolder -> folders.firstOrNull { it.id == f.folderId }?.name ?: "Folder"
-    is NoteFilter.WithTag -> "#${f.tag}"
+@Composable
+private fun SearchPanel(query: String, scope: String, layer: LayerBackdrop, modifier: Modifier, change: (String) -> Unit, close: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(modifier.widthIn(max = 720.dp).padding(16.dp).glass(Bar, layer).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        RoundButton(Icons.AutoMirrored.Outlined.ArrowBack, "Close search", onClick = close)
+        TextField(query, change, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "Search notes" },
+            singleLine = true, colors = plainField(), placeholder = { Text("Search notes") },
+            label = { Text(scope, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+        if (query.isNotEmpty()) RoundButton(Icons.Outlined.Close, "Clear search") { change("") }
+        else Icon(Icons.Outlined.Search, null, Modifier.padding(12.dp))
+    }
+}
+
+@Composable
+private fun NewTiles(pick: (NoteType) -> Unit) {
+    BoxWithConstraints {
+        val columns = if (maxWidth >= 322.dp && LocalDensity.current.fontScale <= 1.3f) 2 else 1
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            NoteType.entries.chunked(columns).forEach { types ->
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    types.forEach { type ->
+                        Column(Modifier.weight(1f).fillMaxHeight().glass(Tile).press({ pick(type) }).padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            BadgeIcon(type)
+                            Text(type.label, style = MaterialTheme.typography.titleMedium)
+                            Text(type.blurb, style = MaterialTheme.typography.bodySmall, color = LocalGlass.current.muted)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun EmptyState(filter: NoteFilter, query: String) {
-    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Outlined.StickyNote2, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.outline)
-        Spacer(Modifier.size(12.dp))
+    Column(Modifier.fillMaxWidth().padding(vertical = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(if (query.isBlank()) Icons.AutoMirrored.Outlined.StickyNote2 else Icons.Outlined.Search, null, Modifier.size(48.dp))
+        Spacer(Modifier.height(16.dp))
         Text(when {
-            query.isNotBlank() -> "Nothing matches \"$query\""
+            query.isNotBlank() -> "No matches"
             filter == NoteFilter.Trash -> "The bin is empty"
-            else -> "No notes yet. Tap New to start."
-        }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            filter == NoteFilter.Pinned -> "No pinned notes"
+            else -> "No notes yet"
+        }, style = MaterialTheme.typography.headlineSmall)
+        Text(when {
+            query.isNotBlank() -> "Try a different word or tag."
+            filter == NoteFilter.Trash -> "Deleted notes stay here for 30 days."
+            filter == NoteFilter.Pinned -> "Hold a note and choose Pin to top."
+            else -> "Tap New to start writing."
+        }, color = LocalGlass.current.muted)
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NoteCard(
     note: Note, folders: List<Folder>, inTrash: Boolean,
@@ -262,29 +264,31 @@ private fun NoteCard(
     onRestore: () -> Unit, onDeleteForever: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val large = LocalDensity.current.fontScale > 1.3f
+    val date = Instant.ofEpochMilli(note.updatedAt).atZone(ZoneId.systemDefault())
+    val time = date.format(if (date.toLocalDate() == LocalDate.now())
+        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) else DateTimeFormatter.ofPattern("d MMM"))
     Box {
-        Card(
-            modifier = Modifier.fillMaxWidth().combinedClickable(onClick = { if (inTrash) menu = true else onOpen() }, onLongClick = { menu = true }),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(note.type.icon, null, Modifier.size(16.dp), tint = note.type.accent())
-                    Spacer(Modifier.width(6.dp))
-                    Text(note.title.ifBlank { note.type.label }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (note.pinned) Icon(Icons.Outlined.PushPin, "Pinned", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+        Row(Modifier.fillMaxWidth().glass()
+            .press({ if (inTrash) menu = true else onOpen() }, { menu = true })
+            .padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BadgeIcon(note.type)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(note.title.ifBlank { note.type.label }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (note.pinned) Icon(Icons.Outlined.PushPin, "Pinned", Modifier.size(17.dp))
+                    if (!large) Text(time, style = MaterialTheme.typography.labelMedium, color = LocalGlass.current.muted)
                 }
                 Preview(note)
                 val folder = folders.firstOrNull { it.id == note.folderId }
-                if (folder != null || note.tags.isNotEmpty()) {
-                    Text((listOfNotNull(folder?.let { "📁 ${it.name}" }) + note.tags.map { "#$it" }).joinToString("  "),
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(note.updatedAt)),
-                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                val info = listOfNotNull(folder?.name) + note.tags.map { "#$it" }
+                if (info.isNotEmpty()) Text(info.joinToString("   ·   "), style = MaterialTheme.typography.labelMedium,
+                    color = LocalGlass.current.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (large) Text(time, style = MaterialTheme.typography.labelMedium, color = LocalGlass.current.muted)
             }
         }
-        DropdownMenu(menu, { menu = false }) {
+        DropdownMenu(menu, { menu = false }, shape = Tile) {
             if (inTrash) {
                 DropdownMenuItem({ Text("Restore") }, { menu = false; onRestore() })
                 DropdownMenuItem({ Text("Delete forever") }, { menu = false; onDeleteForever() })
@@ -299,85 +303,101 @@ private fun NoteCard(
 
 @Composable
 private fun Preview(note: Note) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val style = MaterialTheme.typography.bodySmall
+    @Composable
+    fun Line(text: String) {
+        if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
     when (note.type) {
         NoteType.CHECKLIST, NoteType.TODO -> {
-            val items = Checklist.parse(note.body)
-            val (done, total) = Checklist.progress(items)
-            items.take(4).forEach { Text((if (it.done) "☑ " else "☐ ") + it.text, style = style, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            if (total > 0) LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth())
-            note.dueAt?.let { Text("Due " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary) }
+            val tasks = remember(note.body) { Checklist.parse(note.body) }
+            val (done, total) = Checklist.progress(tasks)
+            note.dueAt?.let { Line(dueLabel(it)) }
+            if (total > 0) {
+                Line(listOfNotNull("$done of $total done", tasks.firstOrNull { !it.done }?.text).joinToString("   ·   "))
+                LinearProgressIndicator({ done.toFloat() / total }, Modifier.fillMaxWidth().height(8.dp),
+                    trackColor = LocalGlass.current.low)
+            }
         }
         NoteType.BUDGET -> {
-            val b = Budget.fromJson(note.data)
-            Text("Left: ${b.currency} ${b.balance.toPlainString()}", style = MaterialTheme.typography.bodyMedium,
-                color = if (b.balance.signum() < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-            Text("In ${b.income.toPlainString()} · Out ${b.expenses.toPlainString()}", style = style, color = muted)
+            val b = remember(note.data) { Budget.fromJson(note.data) }
+            Text("${b.currency} ${b.balance.toPlainString()} left",
+                color = if (b.balance.signum() < 0) LocalGlass.current.danger else LocalGlass.current.ink)
+            Line("In ${b.income.toPlainString()}   ·   Out ${b.expenses.toPlainString()}")
         }
         NoteType.ITINERARY -> {
-            val it = Itinerary.fromJson(note.data)
-            val days = it.byDay()
-            Text("${days.size} day(s) · ${it.stops.size} stop(s)", style = style, color = muted)
-            it.sorted().take(3).forEach { s -> Text("${s.date} ${s.time}  ${s.place}".trim(), style = style, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            val stops = remember(note.data) { Itinerary.fromJson(note.data).sorted() }
+            val now = LocalDateTime.now()
+            val today = now.toLocalDate().toString()
+            val time = now.format(DateTimeFormatter.ofPattern("HH:mm"))
+            val next = stops.firstOrNull { it.date.isBlank() || it.date > today ||
+                (it.date == today && (it.time.isBlank() || it.time >= time)) }
+            next?.let {
+                Line("Next  ·  ${it.place}")
+                val day = runCatching { LocalDate.parse(it.date).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) }
+                    .getOrDefault(it.date)
+                Line("$day   ${it.time}".trim())
+            } ?: Line(if (stops.isEmpty()) "Add your first stop" else "Last stop  ·  ${stops.last().place}")
         }
         NoteType.DIARY -> {
-            Diary.mood(note.data)?.let { Text("Mood: ${it.label}", style = MaterialTheme.typography.labelMedium) }
-            Text(note.body, style = style, color = muted, maxLines = 5, overflow = TextOverflow.Ellipsis)
+            Diary.mood(note.data)?.let { Line("Mood  ·  ${it.label}") }
+            Line(note.body)
         }
-        NoteType.MARKDOWN -> Text(Markdown.plain(note.body), style = style, color = muted, maxLines = 8, overflow = TextOverflow.Ellipsis)
-        NoteType.VOICE -> Text(note.body.ifBlank { "🎙️ Recording" }, style = style, color = muted, maxLines = 6, overflow = TextOverflow.Ellipsis)
-        NoteType.TEXT -> if (note.body.isNotBlank()) Text(note.body, style = style, color = muted, maxLines = 8, overflow = TextOverflow.Ellipsis)
+        NoteType.MARKDOWN -> Line(remember(note.body) { Markdown.plain(note.body) })
+        NoteType.VOICE -> Line(note.body.ifBlank { if (note.audioFile != null) "Voice recording" else "" })
+        NoteType.TEXT -> Line(note.body)
     }
 }
 
 @Composable
-private fun Drawer(
+private fun Browse(
     filter: NoteFilter, folders: List<Folder>, tags: List<String>,
-    onPick: (NoteFilter) -> Unit, onNewFolder: () -> Unit, onFolderMenu: (Folder) -> Unit, onSettings: () -> Unit,
+    onPick: (NoteFilter) -> Unit, onNewFolder: () -> Unit, onFolderMenu: (Folder) -> Unit,
 ) {
-    ModalDrawerSheet {
-        LazyColumn(contentPadding = PaddingValues(12.dp)) {
-            item { Text("QUASAR", Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge) }
-            item { NavigationDrawerItem(label = { Text("All notes") }, selected = filter == NoteFilter.All, onClick = { onPick(NoteFilter.All) }, icon = { Icon(Icons.Outlined.StickyNote2, null) }) }
-            item { NavigationDrawerItem(label = { Text("Pinned") }, selected = filter == NoteFilter.Pinned, onClick = { onPick(NoteFilter.Pinned) }, icon = { Icon(Icons.Outlined.PushPin, null) }) }
-            item { SectionHeader("Kinds") }
-            items(NoteType.entries) { t ->
-                NavigationDrawerItem(label = { Text(t.label) }, selected = filter == NoteFilter.OfType(t), onClick = { onPick(NoteFilter.OfType(t)) }, icon = { Icon(t.icon, null) })
-            }
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionHeader("Folders", Modifier.weight(1f))
-                    IconButton(onNewFolder) { Icon(Icons.Outlined.CreateNewFolder, "New folder") }
+    @Composable
+    fun Destination(f: NoteFilter, image: ImageVector, level: Int = 0, extra: @Composable () -> Unit = {}) {
+        val chosen = f == filter
+        Row(Modifier.padding(start = (level * 12).dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).heightIn(min = 56.dp).glass(Tile, active = chosen)
+                .semantics { selected = chosen }.press({ onPick(f) }).padding(12.dp),
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                CompositionLocalProvider(LocalContentColor provides if (chosen) LocalGlass.current.onInk else LocalGlass.current.ink) {
+                    Icon(image, null)
+                    Text(filterTitle(f, folders))
                 }
             }
-            items(folderTree(folders)) { (folder, depth) ->
-                NavigationDrawerItem(
-                    label = { Text(folder.name) },
-                    selected = filter == NoteFilter.InFolder(folder.id),
-                    onClick = { onPick(NoteFilter.InFolder(folder.id)) },
-                    icon = { Icon(Icons.Outlined.Folder, null) },
-                    badge = { TextButton({ onFolderMenu(folder) }) { Text("•••") } },
-                    modifier = Modifier.padding(start = (depth * 16).dp),
-                )
-            }
-            if (tags.isNotEmpty()) {
-                item { SectionHeader("Tags") }
-                items(tags) { t ->
-                    NavigationDrawerItem(label = { Text("#$t") }, selected = filter == NoteFilter.WithTag(t), onClick = { onPick(NoteFilter.WithTag(t)) }, icon = { Icon(Icons.Outlined.Label, null) })
-                }
-            }
-            item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
-            item { NavigationDrawerItem(label = { Text("Bin") }, selected = filter == NoteFilter.Trash, onClick = { onPick(NoteFilter.Trash) }, icon = { Icon(Icons.Outlined.Delete, null) }) }
-            item { NavigationDrawerItem(label = { Text("Settings") }, selected = false, onClick = onSettings, icon = { Icon(Icons.Outlined.Settings, null) }) }
+            extra()
         }
+    }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item { Destination(NoteFilter.Trash, Icons.Outlined.Delete) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Folders", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                RoundButton(Icons.Outlined.CreateNewFolder, "New folder", onClick = onNewFolder)
+            }
+        }
+        items(folderTree(folders)) { (folder, depth) ->
+            Destination(NoteFilter.InFolder(folder.id), Icons.Outlined.Folder, depth) {
+                IconButton({ onFolderMenu(folder) }) { Icon(Icons.Outlined.MoreVert, "Edit ${folder.name}") }
+            }
+        }
+        if (tags.isNotEmpty()) {
+            item { Text("Tags", style = MaterialTheme.typography.titleMedium) }
+            items(tags) { Destination(NoteFilter.WithTag(it), Icons.AutoMirrored.Outlined.Label) }
+        }
+        item { Text("Note types", style = MaterialTheme.typography.titleMedium) }
+        items(NoteType.entries) { Destination(NoteFilter.OfType(it), it.icon) }
     }
 }
 
-@Composable
-private fun SectionHeader(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-
+private fun filterTitle(f: NoteFilter, folders: List<Folder>) = when (f) {
+    NoteFilter.All -> "All notes"
+    NoteFilter.Pinned -> "Pinned"
+    NoteFilter.Trash -> "Bin"
+    is NoteFilter.OfType -> f.type.label
+    is NoteFilter.InFolder -> folders.firstOrNull { it.id == f.folderId }?.name ?: "Folder"
+    is NoteFilter.WithTag -> "#${f.tag}"
+}
 /** Folders in display order with their depth, so sub-folders sit under their parent. */
 fun folderTree(folders: List<Folder>): List<Pair<Folder, Int>> {
     val byParent = folders.groupBy { it.parentId }
@@ -404,7 +424,7 @@ private fun FolderEditDialog(
     var name by remember(d) { mutableStateOf((d as? FolderDialog.Edit)?.folder?.name ?: "") }
     var confirmDelete by remember(d) { mutableStateOf(false) }
     val parentName = (d as? FolderDialog.New)?.parentId?.let { p -> folders.firstOrNull { it.id == p }?.name }
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
         title = { Text(when (d) { is FolderDialog.New -> if (parentName != null) "New folder in $parentName" else "New folder"; is FolderDialog.Edit -> "Folder" }) },
         text = {
@@ -430,17 +450,16 @@ private fun FolderEditDialog(
 
 @Composable
 fun FolderPickerDialog(folders: List<Folder>, current: String?, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
-    AlertDialog(
+    GlassDialog(
         onDismissRequest = onDismiss,
         title = { Text("Move to folder") },
         text = {
-            LazyColumn {
-                item { ListItem(headlineContent = { Text("No folder") }, modifier = Modifier.combinedClickableCompat { onPick(null) },
-                    trailingContent = { if (current == null) Text("✓") }) }
-                items(folderTree(folders)) { (f, depth) ->
-                    ListItem(headlineContent = { Text(f.name) }, leadingContent = { Icon(Icons.Outlined.Folder, null) },
-                        trailingContent = { if (current == f.id) Text("✓") },
-                        modifier = Modifier.padding(start = (depth * 16).dp).combinedClickableCompat { onPick(f.id) })
+            Column {
+                Choice("No folder", current == null) { onPick(null) }
+                folderTree(folders).forEach { (f, depth) ->
+                    Box(Modifier.padding(start = (depth * 12).dp, top = 6.dp)) {
+                        Choice(f.name, current == f.id) { onPick(f.id) }
+                    }
                 }
             }
         },

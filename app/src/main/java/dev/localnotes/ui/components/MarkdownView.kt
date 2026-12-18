@@ -15,6 +15,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -54,7 +56,7 @@ fun MarkdownView(text: String, modifier: Modifier = Modifier, onToggleTask: ((in
                 is MdBlock.Task -> {
                     val i = taskIndex++
                     Row(Modifier.padding(start = (b.indent * 16).dp)) {
-                        androidx.compose.material3.Checkbox(checked = b.done, onCheckedChange = onToggleTask?.let { f -> { _: Boolean -> f(i) } })
+                        androidx.compose.material3.Checkbox(checked = b.done, modifier = Modifier.semantics { contentDescription = "Task ${i + 1}" }, onCheckedChange = onToggleTask?.let { f -> { _: Boolean -> f(i) } })
                         Text(spans(b.spans), style = MaterialTheme.typography.bodyLarge,
                             textDecoration = if (b.done) TextDecoration.LineThrough else null,
                             modifier = Modifier.padding(top = 12.dp))

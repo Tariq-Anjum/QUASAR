@@ -5,12 +5,16 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -19,6 +23,7 @@ import dev.localnotes.core.model.NoteType
 import dev.localnotes.data.NoteFilter
 import dev.localnotes.ui.editor.EditorScreen
 import dev.localnotes.ui.home.HomeScreen
+import dev.localnotes.ui.home.HomeViewModel
 import dev.localnotes.ui.settings.SettingsScreen
 import dev.localnotes.ui.theme.GlassTheme
 import kotlinx.coroutines.launch
@@ -74,15 +79,25 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun AppNav(nav: NavHostController) {
-        NavHost(nav, startDestination = "home") {
+        val home: HomeViewModel = viewModel()
+        NavHost(nav, startDestination = "home",
+            enterTransition = { fadeIn(tween(180)) },
+            exitTransition = { fadeOut(tween(120)) },
+        ) {
             composable("home") {
                 HomeScreen(
+                    vm = home,
                     onOpen = { id -> nav.navigate("note/$id") },
                     onSettings = { nav.navigate("settings") },
                     startFilter = (pending.value as? Pending.Filter)?.filter,
                 )
             }
-            composable("note/{id}") { EditorScreen(onBack = { nav.popBackStack() }) }
+            composable("note/{id}") {
+                EditorScreen(onBack = { nav.popBackStack() }, onDeleted = { id ->
+                    home.deleted.trySend(id)
+                    nav.popBackStack()
+                })
+            }
             composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
         }
     }
