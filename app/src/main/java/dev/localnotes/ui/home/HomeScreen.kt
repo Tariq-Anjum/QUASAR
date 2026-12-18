@@ -85,13 +85,14 @@ fun HomeScreen(
     BackHandler(searching || filter != NoteFilter.All) { pick(if (searching) filter else NoteFilter.All) }
     Box(Modifier.fillMaxSize()) {
         val base = if (sheet == null) Modifier else Modifier.clearAndSetSemantics {}
-        Column(base.fillMaxSize().layerBackdrop(layer).wallpaper().safeDrawingPadding(),
+        Column(base.fillMaxSize().layerBackdrop(layer).wallpaper()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
             horizontalAlignment = Alignment.CenterHorizontally) {
             if (sync is SyncStatus.Running) LinearProgressIndicator(Modifier.fillMaxWidth())
             LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(), state = list,
                 contentPadding = PaddingValues(16.dp, if (searching) with(LocalDensity.current) {
                     panelHeight.toDp()
-                } else 12.dp, 16.dp, if (searching) 32.dp else 112.dp),
+                } else 12.dp, 16.dp, (if (searching) 32.dp else 112.dp) + WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     if (searching) {

@@ -12,8 +12,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -78,8 +84,9 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().wallpaper().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+    val edges = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+    Box(Modifier.fillMaxSize().wallpaper().windowInsetsPadding(edges), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", onClick = onBack)
@@ -126,7 +133,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Button({ scope.launch { app.sync.syncAll() } }) { Text("Sync now") }
             }
 
-            Section("Google Drive, Dropbox, OneDrive or a phone folder",
+            Section("Google Drive or a phone folder",
                 "Pick a folder. Available folders depend on your phone. Each note is saved there as its own file.") {
                 Text(if (s.folderUri.isBlank()) "No folder picked" else "Syncing to: ${s.folderLabel}")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

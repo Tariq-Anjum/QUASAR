@@ -15,7 +15,11 @@
 </div>
 
 > [!NOTE]
-> **This is the first version.** Everything is written, but it hasn't been built and tried on a real phone yet. If something doesn't work, please [open an issue](../../issues). The fastest way to try it is to [let an AI agent build it for you](#-let-an-ai-agent-do-it).
+> **This is an early version.** It runs on a real phone with Android 17, but it's new. Keep a copy of anything important somewhere else too. If something doesn't work, please [open an issue](../../issues).
+
+<div align="center">
+<img src="docs/images/home.png" alt="Home: note cards of clear glass over a deep purple and blue background" width="240"> <img src="docs/images/new-note.png" alt="Choosing one of eight kinds of note" width="240"> <img src="docs/images/light.png" alt="The same home screen in the light look" width="240">
+</div>
 
 ## 🌠 What is this?
 
@@ -34,7 +38,7 @@ For anyone whose notes are spread across five apps, scraps of paper and the back
 | 📝 **Plain notes** | Just write. Saves by itself while you type. |
 | 🔤 **Formatted notes** | Headings, **bold**, *italic*, lists, tables and tick boxes (this is called Markdown). Switch between **Write** and **Read** with one tap. |
 | ☑️ **Checklists** | Shopping, packing, anything. Tick items off, hide the done ones, see how far you've got. |
-| ✅ **To-dos** | A checklist with a due date. |
+| ✅ **To-dos** | A checklist with a due date and time. Your phone reminds you (it can be a little late, to save battery); tap **Done** or **Remind me in an hour**. |
 | 📔 **Diary** | Today's date at the top, pick your mood, write your day. |
 | 💰 **Budget planner** | Add money in and money out. QUASAR adds it up, shows what's left and splits spending by category. Any currency. |
 | ✈️ **Trip planner** | Add stops with a day, time, place and notes. QUASAR sorts them into a day-by-day plan. |
@@ -45,10 +49,11 @@ For anyone whose notes are spread across five apps, scraps of paper and the back
 | 📌 **Pin** | Keep important notes at the top. |
 | 🔍 **Search** | Finds words in titles, notes and tags as you type. |
 | 🗑️ **Bin** | Deleted notes wait 30 days before they go, so you can bring them back. Every delete has **Undo**. |
-| ☁️ **Keep a copy elsewhere** | Optional: Google Drive, Dropbox, OneDrive, GitHub, or your own database (OB1 on Supabase). See [below](#%EF%B8%8F-keep-a-copy-elsewhere). |
+| ☁️ **Keep a copy elsewhere** | Optional: a folder (such as Google Drive), GitHub, or your own database (OB1 on Supabase). See [below](#%EF%B8%8F-keep-a-copy-elsewhere). |
 | 🤖 **AI helper** | Optional: summarise a note, suggest a title or tags, pull out the to-dos, or tidy up the writing. Works with ChatGPT (OpenAI), Gemini (Google) or Claude (Anthropic). |
 | 📤 **Share in and out** | Share text from any app into QUASAR, or share a note out to any app. |
-| 🎨 **Your colours** | Takes its colours from your wallpaper. Light, dark, or match the phone. |
+| 🧊 **Glass look** | Clear glass panels over soft colours: Aurora, Bloom, Mist, Mono, or your wallpaper's colours. Light, dark, or match the phone. Prefer it plain? Turn on **Solid look**. |
+| 👆 **Quick ways in** | Hold the app icon for a new note, voice note or checklist, or add the **Quick note** button to the panel you pull down from the top. |
 | 🔒 **Private** | No tracking. The internet is used only for the things you turn on: sync, AI, and downloading the speech model once. Keys and passwords are locked with your phone's own security chip. |
 
 ## 🚀 Get it on your phone
@@ -99,9 +104,9 @@ Your notes always stay on your phone. In **Settings → Sync** you can also keep
 
 | Where | How to set it up |
 | --- | --- |
-| 📂 **Google Drive, Dropbox, OneDrive** | Install that app on your phone and sign in there. In QUASAR tap **Pick a folder**, choose Drive, Dropbox or OneDrive in the list, and pick or make a folder. |
+| 📂 **Google Drive** | Install the Drive app and sign in there. In QUASAR tap **Pick a folder**, open the menu, choose Drive and pick or make a folder. Other cloud apps only work if they show up in that menu; OneDrive didn't on the phone we tried. |
 | 🐙 **GitHub** | Make a **private** repository. Make an access token at **GitHub → Settings → Developer settings → Fine-grained tokens** that can read and write **Contents** of that one repository. Fill in your user name, the repository name and the token. |
-| 🧠 **OB1 (Supabase)** | Make one table in your Supabase project (the steps are in [docs/SYNC.md](docs/SYNC.md)). Fill in the project address and key. |
+| 🧠 **OB1 (Supabase)** | Make a **separate** Supabase project just for QUASAR, with one table (the steps are in [docs/SYNC.md](docs/SYNC.md)). Don't use a project that holds other data, because the key opens all of it. Fill in the project address and key. |
 | 📱 **A folder on the phone** | Same as Drive: tap **Pick a folder** and choose any folder. Handy with apps like Syncthing. |
 
 If you change the same note in two places before they sync, QUASAR keeps both: the newer one wins and the other is saved as a **(conflict copy)**, so nothing is lost. Voice recordings stay on the phone; their written text syncs.
@@ -135,7 +140,7 @@ Kotlin, Jetpack Compose with Material 3, and Room (the phone's built-in database
 | Where | What it does |
 | --- | --- |
 | `app/src/main/java/dev/localnotes/core/` | The parts that don't need Android: note formats, budget sums, trip plans, Markdown, the sync engine, GitHub and Supabase sync, AI providers. |
-| `app/src/main/java/dev/localnotes/data/` | The database, settings, encrypted keys, folder sync (Drive, Dropbox, OneDrive) and the sync runner. |
+| `app/src/main/java/dev/localnotes/data/` | The database, settings, encrypted keys, folder sync (any folder Android offers, such as Drive) and the sync runner. |
 | `app/src/main/java/dev/localnotes/ui/` | The screens: home, the editors for each kind of note, settings. |
 | `app/src/main/java/dev/localnotes/voice/` | Recording and the bridge to Whisper. |
 | `app/src/main/java/dev/localnotes/widget/` | The home-screen widget and the quick-note pop-up. |

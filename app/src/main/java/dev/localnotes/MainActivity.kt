@@ -21,6 +21,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.localnotes.core.model.NoteType
 import dev.localnotes.data.NoteFilter
+import dev.localnotes.system.NoteReminders
 import dev.localnotes.ui.editor.EditorScreen
 import dev.localnotes.ui.home.HomeScreen
 import dev.localnotes.ui.home.HomeViewModel
@@ -63,8 +64,9 @@ class MainActivity : ComponentActivity() {
             ACTION_NEW_VOICE -> newNote(NoteType.VOICE)
             ACTION_NEW_LIST -> newNote(NoteType.CHECKLIST)
             ACTION_SHOW_URGENT -> pending.value = Pending.Filter(NoteFilter.WithTag("urgent"))
+            NoteReminders.ACTION_OPEN_NOTE -> intent.getStringExtra(NoteReminders.EXTRA_NOTE_ID)?.let { pending.value = Pending.Open(it) }
             Intent.ACTION_SEND -> {
-                val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+                val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
                 val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
                 if (text.isNotBlank()) lifecycleScope.launch {
                     pending.value = Pending.Open(app.repo.create(NoteType.TEXT, title = subject, body = text).id)

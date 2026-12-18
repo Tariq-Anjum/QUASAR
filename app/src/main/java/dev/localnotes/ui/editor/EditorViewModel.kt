@@ -163,7 +163,7 @@ class EditorViewModel(application: Application, handle: SavedStateHandle) : Andr
         voice.value = voice.value.copy(transcribing = true, message = null)
         viewModelScope.launch {
             runCatching { t.transcribe(file) }
-                .onSuccess { text -> if (text.isNotBlank()) update { it.copy(body = (it.body.trimEnd() + "\n" + text).trim()) } }
+                .onSuccess { text -> if (text.isNotBlank()) update { if (text in it.body) it else it.copy(body = (it.body.trimEnd() + "\n" + text).trim()) } }
                 .onFailure { voice.value = voice.value.copy(message = it.message) }
             voice.value = voice.value.copy(transcribing = false)
         }

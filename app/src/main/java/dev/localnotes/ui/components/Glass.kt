@@ -44,7 +44,7 @@ fun Modifier.glass(
         backdrop == null -> g.fill
         else -> g.raised
     }
-    val framed = border(BorderStroke(androidx.compose.ui.unit.Dp.Hairline, edge), shape).clip(shape)
+    val framed = border(BorderStroke(.75.dp, edge), shape).clip(shape)
     if (g.solid || backdrop == null) return framed.background(fill)
     return framed.drawBackdrop(
         backdrop, { shape }, effects = {

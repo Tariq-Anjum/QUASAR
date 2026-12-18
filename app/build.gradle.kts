@@ -1,7 +1,14 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+}
+
+// The signing key lives outside the project. Without it the release build is simply unsigned.
+val signing = Properties().apply {
+    File(System.getProperty("user.home"), ".config/quasar-signing/keystore.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
 }
 
 android {
@@ -18,6 +25,8 @@ android {
 
         // Voice notes: the speech-to-text engine (whisper.cpp) is built for these phone chips.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // Full speed in debug builds too: unoptimised, a short recording takes minutes.
+        externalNativeBuild { cmake { arguments += "-DCMAKE_BUILD_TYPE=Release" } }
     }
 
     // The speech-to-text engine is only built when its source has been fetched with
@@ -45,8 +54,16 @@ android {
         }
     }
 
+    if (!signing.isEmpty) signingConfigs.create("release") {
+        storeFile = file(signing.getProperty("storeFile"))
+        storePassword = signing.getProperty("storePassword")
+        keyAlias = signing.getProperty("keyAlias")
+        keyPassword = signing.getProperty("keyPassword")
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             optimization {
                 enable = true
             }

@@ -14,5 +14,5 @@ It includes or uses work by others:
   The Whisper speech model (ggml-tiny) is by OpenAI, MIT License, and is
   downloaded by the app on first use.
 
-- The app uses Android Jetpack libraries and the Anthropic Java SDK, both under
+- The app uses Android Jetpack libraries and the Backdrop glass library by Kyant, both under
   the Apache License 2.0, fetched by Gradle when you build.

@@ -140,12 +140,7 @@ fun ChecklistEditor(n: Note, vm: EditorViewModel, withDue: Boolean) {
             keyboardActions = KeyboardActions(onNext = { add() }),
         )
     }
-    if (pickDate) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = n.dueAt ?: System.currentTimeMillis())
-        DatePickerDialog(onDismissRequest = { pickDate = false },
-            confirmButton = { TextButton({ state.selectedDateMillis?.let { d -> vm.update { it.copy(dueAt = d) } }; pickDate = false }) { Text("Set") } },
-            dismissButton = { TextButton({ pickDate = false }) { Text("Cancel") } }) { DatePicker(state) }
-    }
+    if (pickDate) DuePicker(n.dueAt, { pickDate = false }) { due -> vm.update { it.copy(dueAt = due) } }
 }
 
 // ---------- Diary ----------

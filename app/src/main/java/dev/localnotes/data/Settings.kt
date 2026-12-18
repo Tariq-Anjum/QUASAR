@@ -34,7 +34,7 @@ data class AppSettings(
     val githubFolder: String = "notes",
     val supabaseUrl: String = "",
     val supabaseTable: String = "notes_sync",
-    /** A folder picked with Android's file picker: Google Drive, Dropbox, OneDrive or a local folder. */
+    /** A folder picked with Android's file picker: Google Drive or a local folder. */
     val folderUri: String = "",
     val folderLabel: String = "",
     val syncOnOpen: Boolean = true,

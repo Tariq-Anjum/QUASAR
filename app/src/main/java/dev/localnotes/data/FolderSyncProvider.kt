@@ -9,8 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Syncs to any folder picked with Android's file picker. Google Drive, Dropbox and OneDrive
- * all show up in that picker when their apps are installed, so this one provider covers them.
+ * Syncs to any folder picked with Android's file picker. Cloud apps such as
+ * Google Drive can show up there, so this one provider covers them. Not all do: OneDrive doesn't.
  * Each note is one Markdown file; the file's last-changed time is its revision.
  * A file without a time gets a new revision every time, so it is always read and compared.
  */

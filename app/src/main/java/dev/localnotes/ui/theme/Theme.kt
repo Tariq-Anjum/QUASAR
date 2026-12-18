@@ -1,6 +1,5 @@
 package dev.localnotes.ui.theme
 
-import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -12,6 +11,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -142,7 +142,7 @@ fun GlassTheme(settings: AppSettings, content: @Composable () -> Unit) {
     }
     val glass = GlassPalette(dark, systemSolid() || settings.solid, sky(settings.mood, dark))
     val view = LocalView.current
-    val window = (LocalContext.current as Activity).window
+    val window = LocalActivity.current!!.window
     SideEffect {
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = !dark
@@ -152,7 +152,7 @@ fun GlassTheme(settings: AppSettings, content: @Composable () -> Unit) {
     val scheme = with(glass) {
         (if (dark) darkColorScheme() else lightColorScheme()).copy(
             primary = on, onPrimary = onInk, secondaryContainer = on, onSecondaryContainer = onInk,
-            primaryContainer = on, onPrimaryContainer = onInk, tertiary = on, error = danger,
+            primaryContainer = on, onPrimaryContainer = onInk, tertiary = on, tertiaryContainer = on, onTertiaryContainer = onInk, error = danger,
             background = sky.first(), onBackground = ink, surface = surface, onSurface = ink,
             surfaceVariant = surface, onSurfaceVariant = muted, outline = muted,
             surfaceContainer = surface, surfaceContainerHigh = surface, surfaceContainerHighest = surface,
