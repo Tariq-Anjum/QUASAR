@@ -12,7 +12,8 @@ import java.util.UUID
 
 /** Decides what restoring one note does. It never overwrites something different, and doing it twice changes nothing. */
 object RestorePlan {
-    internal fun copyAudio(input: InputStream, output: OutputStream, limit: Long = 256L * 1024 * 1024) {
+    // 4 GiB is the most a WAV file can hold, so no real recording can block a restore.
+    internal fun copyAudio(input: InputStream, output: OutputStream, limit: Long = 4L * 1024 * 1024 * 1024) {
         val buffer = ByteArray(64 * 1024)
         var remaining = limit
         while (true) {
