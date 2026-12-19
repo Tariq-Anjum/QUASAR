@@ -58,6 +58,13 @@
             android:theme="@style/Theme.Notes.Capture"
             android:windowSoftInputMode="stateVisible|adjustResize" />
 
+        <activity
+            android:name=".widget.WidgetSetupActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Notes.Capture" />
+
         <receiver
             android:name=".widget.QuickNoteWidget"
             android:exported="false">
