@@ -63,7 +63,7 @@
 
         <activity
             android:name=".voice.VoiceCaptureActivity"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity=""
