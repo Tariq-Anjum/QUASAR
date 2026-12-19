@@ -95,8 +95,9 @@ internal fun AiTaskPanel(folderId: String?, noteId: String?, onBack: () -> Unit)
             val scope = snapshot
             if (scope != null) {
                 val (notes, folders) = scope
+                val scopeName = if (folder == null) "All notes" else folders.firstOrNull { it.id == folder }?.name
                 if (noteId == null) {
-                    AiPicker(folders.firstOrNull { it.id == folder }?.name ?: "All notes",
+                    AiPicker(scopeName ?: "Folder unavailable",
                         listOf(null to "All notes") + folders.map { it.id to it.name }, busy.isEmpty()) {
                         if (folder != it) {
                             snapshot = null
@@ -108,8 +109,8 @@ internal fun AiTaskPanel(folderId: String?, noteId: String?, onBack: () -> Unit)
                 OutlinedTextField(instruction, { if (it.length <= 4_000) instruction = it },
                     label = { Text("Ask or tell the AI") }, minLines = 3, modifier = Modifier.fillMaxWidth(),
                     enabled = busy.isEmpty())
-                Text("${notes.size} notes will be sent to ${vendor.label}. Folder names are included. Large requests may use batches or shorter excerpts.")
-                Button(enabled = busy.isEmpty() && instruction.isNotBlank(), onClick = {
+                Text("${count(notes.size, "note")} will be sent to ${vendor.label}. Folder names are included. Large requests may use batches or shorter excerpts.")
+                Button(enabled = busy.isEmpty() && instruction.isNotBlank() && scopeName != null && (noteId == null || notes.isNotEmpty()), onClick = {
                     val request = instruction
                     val chosen = vendor
                     review = null
@@ -149,7 +150,7 @@ internal fun AiTaskPanel(folderId: String?, noteId: String?, onBack: () -> Unit)
                         if (edits.notes.isNotEmpty() || edits.folders.isNotEmpty()) undo = edits
                         review = null
                         picked = emptySet()
-                        message = "${edits.notes.size} notes changed. ${edits.folders.size} folders created." +
+                        message = "${count(edits.notes.size, "note")} changed. ${count(edits.folders.size, "folder")} created." +
                             if (edits.skipped > 0) " ${edits.skipped} changes skipped because a note or folder changed or was unavailable." else ""
                         snapshot = app.repo.aiScope(noteId, folder)
                     }
@@ -194,8 +195,10 @@ private fun Proposal(review: AiReview, picked: Set<Int>, enabled: Boolean, toggl
             Text(review.describe(change))
         }
     }
-    Button(apply, enabled = enabled && picked.isNotEmpty()) { Text("Apply ${picked.size} changes") }
+    Button(apply, enabled = enabled && picked.isNotEmpty()) { Text("Apply ${count(picked.size, "change")}") }
 }
+
+private fun count(amount: Int, noun: String) = "$amount $noun" + if (amount == 1) "" else "s"
 
 @Composable
 internal fun <T> AiPicker(label: String, entries: List<Pair<T, String>>, enabled: Boolean = true, pick: (T) -> Unit) {

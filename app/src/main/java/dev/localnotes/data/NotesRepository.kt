@@ -163,12 +163,13 @@ class NotesRepository(private val db: NotesDatabase) : LocalNoteStore {
     suspend fun undoAi(edits: AiEdits): Int = db.withTransaction {
         var skipped = 0
         val now = System.currentTimeMillis()
+        val remaining = allFolders().associateBy { it.id }.toMutableMap()
         edits.notes.forEach { edit ->
             val restored = edit.undo(get(edit.after.id), now)
-            if (restored == null) skipped++ else notes.put(restored.toEntity())
+            if (restored == null || (restored.folderId != null && restored.folderId !in remaining)) skipped++
+            else notes.put(restored.toEntity())
         }
         val occupied = allNotesIncludingDeleted().mapNotNull { it.folderId }.toSet()
-        val remaining = allFolders().associateBy { it.id }.toMutableMap()
         edits.folders.asReversed().forEach { folder ->
             if (remaining[folder.id] == folder && folder.id !in occupied && remaining.values.none { it.parentId == folder.id }) {
                 folders.delete(folder.id)

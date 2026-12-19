@@ -140,7 +140,7 @@ In QUASAR, go to **Settings → Connections**, allow Termux and sign in to the s
 - **Android 14 or newer only.** That keeps the app simpler and safer.
 - **Android backup:** your phone may also include notes in its normal Android backup. QUASAR's password-locked backup is a separate file that also includes your recordings.
 - **Voice notes:** tap Record, then Stop and save. QUASAR saves the audio first and writes it down and names it on your phone. Voice notes never send audio or text to an AI on their own.
-- **Speech files:** the first recording downloads Basic (78 MB) from Hugging Face unless you already picked a model. In **Settings → Voice notes**, choose Better (190 MB, recommended) or Best (574 MB), set the spoken language, and add words like names you use often. Once downloaded, speech works offline.
+- **Speech files:** the first recording downloads Basic (78 MB) from Hugging Face unless you already picked a model. In **Settings → Voice notes**, choose Better (190 MB, recommended) or Best (574 MB), set the spoken language, and add words like names you use often. Once downloaded, speech works offline. See [voice recording and model results](docs/VOICE.md).
 - **Removing the app** deletes the notes on the phone. Copies you synced elsewhere stay where they are.
 
 <details>

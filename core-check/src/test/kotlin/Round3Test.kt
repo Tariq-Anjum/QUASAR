@@ -32,6 +32,14 @@ class Round3Test {
         assertEquals((proposal.changes[0] as AiChange.AddFolder).folder.id, (proposal.changes[1] as AiChange.Move).folderId)
         assertEquals(AiChange.Tag("a", listOf("next-week")), proposal.changes[2])
         assertNull((proposal.changes[3] as AiChange.AddNote).note.folderId)
+        val checklist = note.copy(type = NoteType.CHECKLIST)
+        val change = AiTasks.parse("""{"answer":"","actions":[{"action":"edit_body","id":"a","body":"- [x] Packed"}]}""",
+            listOf(checklist), emptyList())
+        assertEquals(AiChange.Edit("a", "- [x] Packed"), change.changes.single())
+        assertFailsWith<IllegalArgumentException> {
+            AiTasks.parse("""{"answer":"","actions":[{"action":"edit_body","id":"a","body":"Confusing plain text"}]}""",
+                listOf(checklist), emptyList())
+        }
     }
 
     @Test fun rejectsMalformedAndOutOfScopeActions() {
