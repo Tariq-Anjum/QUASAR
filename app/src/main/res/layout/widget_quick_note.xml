@@ -4,77 +4,83 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
-    android:clipToOutline="true"
     android:orientation="vertical"
-    android:padding="4dp">
+    android:paddingHorizontal="4dp">
 
     <LinearLayout
         android:id="@+id/widget_write"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
+        style="@style/WidgetAction"
         android:layout_weight="1"
-        android:minHeight="48dp"
-        android:gravity="center"
-        android:orientation="horizontal"
-        android:paddingHorizontal="14dp">
+        android:contentDescription="@string/widget_write"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/widget_write_icon"
+            style="@style/WidgetIcon"
+            android:src="@drawable/ic_widget_edit" />
 
         <TextView
+            android:id="@+id/widget_write_label"
             style="@style/WidgetLabel"
-            android:drawableStart="@drawable/ic_widget_edit"
-            android:text="@string/widget_write"
-            android:maxLines="2"
-            android:textSize="16sp" />
+            android:layout_marginStart="4dp"
+            android:text="@string/widget_write" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:baselineAligned="false"
-        android:layout_marginTop="4dp"
         android:orientation="horizontal">
 
         <LinearLayout
             android:id="@+id/widget_voice"
+            style="@style/WidgetAction"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="match_parent"
             android:layout_weight="1"
-            android:minWidth="48dp"
-            android:minHeight="48dp"
-            android:gravity="center"
-            android:orientation="horizontal">
+            android:contentDescription="@string/widget_open_voice"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/widget_voice_icon"
+                style="@style/WidgetIcon"
+                android:src="@drawable/ic_widget_mic" />
 
             <TextView
+                android:id="@+id/widget_voice_label"
                 style="@style/WidgetLabel"
-                android:drawableStart="@drawable/ic_widget_mic"
                 android:text="@string/widget_voice" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/widget_list"
+            style="@style/WidgetAction"
             android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="8dp"
+            android:layout_height="match_parent"
             android:layout_weight="1"
-            android:minWidth="48dp"
-            android:minHeight="48dp"
-            android:gravity="center"
-            android:orientation="horizontal">
+            android:contentDescription="@string/widget_open_list"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/widget_list_icon"
+                style="@style/WidgetIcon"
+                android:src="@drawable/ic_widget_checklist" />
 
             <TextView
+                android:id="@+id/widget_list_label"
                 style="@style/WidgetLabel"
-                android:drawableStart="@drawable/ic_widget_checklist"
                 android:text="@string/widget_list" />
         </LinearLayout>
     </LinearLayout>
 
-    <FrameLayout
-        android:id="@+id/widget_count_target"
+    <TextView
+        android:id="@+id/widget_urgent"
+        style="@style/WidgetLabel"
         android:layout_width="match_parent"
-        android:layout_height="48dp">
-        <TextView
-            android:id="@+id/widget_urgent"
-            style="@style/WidgetLabel"
-            android:layout_gravity="center"
-            android:text="@string/widget_no_urgent" />
-    </FrameLayout>
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:importantForAccessibility="yes"
+        android:minHeight="48dp"
+        android:text="@string/widget_no_urgent" />
 </LinearLayout>

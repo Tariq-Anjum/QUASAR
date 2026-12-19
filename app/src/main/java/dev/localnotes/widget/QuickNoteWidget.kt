@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.util.TypedValue
 import android.widget.RemoteViews
 import dev.localnotes.MainActivity
 import dev.localnotes.R
@@ -33,18 +34,44 @@ class QuickNoteWidget : AppWidgetProvider() {
     }
 
     companion object {
-        fun views(context: Context, urgentCount: Int) = RemoteViews(context.packageName, R.layout.widget_quick_note).apply {
-            val background = if (context.app.settings.state.value.solid) R.drawable.widget_solid else R.drawable.widget_background
-            setInt(android.R.id.background, "setBackgroundResource", background)
-            setOnClickPendingIntent(R.id.widget_write, capture(context, QuickCaptureActivity.MODE_TEXT, 1))
-            setOnClickPendingIntent(R.id.widget_voice, open(context, MainActivity.ACTION_NEW_VOICE, 2))
-            setOnClickPendingIntent(R.id.widget_list, open(context, MainActivity.ACTION_NEW_LIST, 3))
-            setOnClickPendingIntent(R.id.widget_count_target, open(context, MainActivity.ACTION_SHOW_URGENT, 4))
-            setTextViewText(
-                R.id.widget_urgent,
-                if (urgentCount == 0) context.getString(R.string.widget_no_urgent)
-                else context.resources.getQuantityString(R.plurals.widget_urgent_count, urgentCount, urgentCount),
-            )
+        internal fun views(context: Context, urgentCount: Int, options: Bundle): RemoteViews {
+            return RemoteViews(context.packageName, R.layout.widget_quick_note).apply {
+                val solid = context.app.settings.state.value.solid
+                val background = if (solid) R.drawable.widget_solid else R.drawable.widget_background
+                setInt(android.R.id.background, "setBackgroundResource", background)
+                setOnClickPendingIntent(R.id.widget_write, capture(context, QuickCaptureActivity.MODE_TEXT, 1))
+                setOnClickPendingIntent(R.id.widget_voice, open(context, MainActivity.ACTION_NEW_VOICE, 2))
+                setOnClickPendingIntent(R.id.widget_list, open(context, MainActivity.ACTION_NEW_LIST, 3))
+                setOnClickPendingIntent(R.id.widget_urgent, open(context, MainActivity.ACTION_SHOW_URGENT, 4))
+                val count = if (urgentCount == 0) context.getString(R.string.widget_no_urgent)
+                    else context.resources.getQuantityString(R.plurals.widget_urgent_count, urgentCount, urgentCount)
+                setTextViewText(R.id.widget_urgent, count)
+                setContentDescription(R.id.widget_urgent, context.getString(R.string.widget_open_urgent, count))
+                styleControls(options, solid)
+            }
+        }
+
+        private fun RemoteViews.styleControls(options: Bundle, solid: Boolean) {
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+            // The smallest dimensions keep labels legible in both launcher orientations.
+            val textSp = when {
+                width >= 250 && height >= 210 -> 19f
+                width >= 250 && height >= 156 -> 16f
+                width >= 140 && height >= 210 -> 15f
+                width >= 180 && height >= 164 -> 14f
+                else -> 13f
+            }
+            val ink = if (solid) R.color.widget_solid_ink else android.R.color.white
+            for (label in intArrayOf(R.id.widget_write_label, R.id.widget_voice_label, R.id.widget_list_label, R.id.widget_urgent)) {
+                setTextViewTextSize(label, TypedValue.COMPLEX_UNIT_SP, textSp)
+                setColorStateList(label, "setTextColor", ink)
+            }
+            for (icon in intArrayOf(R.id.widget_write_icon, R.id.widget_voice_icon, R.id.widget_list_icon)) {
+                setViewLayoutWidth(icon, textSp + 3, TypedValue.COMPLEX_UNIT_DIP)
+                setViewLayoutHeight(icon, textSp + 3, TypedValue.COMPLEX_UNIT_DIP)
+                setColorStateList(icon, "setImageTintList", ink)
+            }
         }
 
         private fun updateWidgets(
@@ -56,7 +83,7 @@ class QuickNoteWidget : AppWidgetProvider() {
             context.app.scope.launch {
                 try {
                     val urgent = context.app.repo.observe(NoteFilter.WithTag("urgent"), "").first().size
-                    ids.forEach { manager.updateAppWidget(it, views(context, urgent)) }
+                    ids.forEach { id -> manager.updateAppWidget(id, views(context, urgent, manager.getAppWidgetOptions(id))) }
                 } finally {
                     onDone()
                 }

@@ -6,4 +6,5 @@
     <!-- Widget colors (light default; overridden in values-night) -->
     <color name="widget_urgent_ink">#4B2E83</color>
     <color name="widget_solid">#FFFFFF</color>
+    <color name="widget_solid_ink">#161C30</color>
 </resources>

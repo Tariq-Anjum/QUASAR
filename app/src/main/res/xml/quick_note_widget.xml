@@ -2,7 +2,7 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:initialLayout="@layout/widget_quick_note"
-    android:previewLayout="@layout/widget_quick_note_preview"
+    android:previewLayout="@layout/widget_quick_note"
     android:minWidth="180dp"
     android:minHeight="168dp"
     android:minResizeWidth="140dp"

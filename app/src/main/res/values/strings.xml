@@ -9,9 +9,11 @@
 
     <string name="widget_write">Write a quick note…</string>
     <string name="widget_voice">Voice</string>
+    <string name="widget_open_voice">New voice note</string>
     <string name="widget_list">List</string>
+    <string name="widget_open_list">New list</string>
     <string name="widget_no_urgent">Nothing urgent</string>
-    <string name="widget_preview_urgent">2 urgent notes</string>
+    <string name="widget_open_urgent">Open urgent notes. %1$s</string>
     <plurals name="widget_urgent_count">
         <item quantity="one">%d urgent note</item>
         <item quantity="other">%d urgent notes</item>
