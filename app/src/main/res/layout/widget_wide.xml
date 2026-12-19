@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/widget_bg_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:baselineAligned="false"
+        android:orientation="horizontal"
+        android:padding="6dp">
+
+        <!-- Left column: today's actions -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="0.85"
+            android:orientation="vertical"
+            android:paddingEnd="4dp">
+
+            <LinearLayout
+                android:id="@+id/widget_write"
+                style="@style/WidgetAction"
+                android:layout_weight="1"
+                android:contentDescription="@string/widget_write"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/widget_write_icon"
+                    style="@style/WidgetIcon"
+                    android:src="@drawable/ic_widget_edit" />
+
+                <TextView
+                    android:id="@+id/widget_write_label"
+                    style="@style/WidgetLabel"
+                    android:layout_marginStart="4dp"
+                    android:maxLines="1"
+                    android:text="@string/widget_write_short" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:id="@+id/widget_voice"
+                    style="@style/WidgetAction"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/widget_open_voice"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/widget_voice_icon"
+                        style="@style/WidgetIcon"
+                        android:src="@drawable/ic_widget_mic" />
+
+                    <TextView
+                        android:id="@+id/widget_voice_label"
+                        style="@style/WidgetLabel"
+                        android:maxLines="1"
+                        android:text="@string/widget_voice" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/widget_list"
+                    style="@style/WidgetAction"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/widget_open_list"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/widget_list_icon"
+                        style="@style/WidgetIcon"
+                        android:src="@drawable/ic_widget_checklist" />
+
+                    <TextView
+                        android:id="@+id/widget_list_label"
+                        style="@style/WidgetLabel"
+                        android:maxLines="1"
+                        android:text="@string/widget_list" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/widget_urgent"
+                style="@style/WidgetLabel"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:importantForAccessibility="yes"
+                android:maxLines="1"
+                android:minHeight="48dp"
+                android:text="@string/widget_no_urgent" />
+        </LinearLayout>
+
+        <!-- Right column: latest or pinned notes -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1.25"
+            android:orientation="vertical"
+            android:paddingStart="4dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/widget_header_title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingStart="6dp"
+                    android:text="@string/widget_all_notes"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <FrameLayout
+                    android:id="@+id/widget_setup_btn"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:contentDescription="@string/widget_setup_desc">
+
+                    <ImageView
+                        android:id="@+id/widget_setup_icon"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_widget_tune" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/widget_notes_container"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/widget_empty_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:padding="8dp"
+                android:text="@string/widget_empty_notes"
+                android:textSize="12sp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
