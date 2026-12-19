@@ -49,7 +49,7 @@ fun EditorScreen(onBack: () -> Unit, onDeleted: (String) -> Unit, vm: EditorView
     val layer = rememberLayerBackdrop()
 
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().layerBackdrop(layer).wallpaper(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().layerBackdrop(layer), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.safeDrawingPadding().padding(bottom = 78.dp).widthIn(max = 720.dp).fillMaxSize()
                 .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

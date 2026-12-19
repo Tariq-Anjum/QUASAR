@@ -23,7 +23,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import dev.localnotes.core.model.NoteType
@@ -33,30 +32,38 @@ val Bar = RoundedCornerShape(32.dp)
 val Tile = RoundedCornerShape(22.dp)
 
 @Composable
+fun glassSelectionColor() = LocalGlass.current.run {
+    if (solid) on else on.copy(alpha = .84f)
+}
+
+@Composable
 fun Modifier.glass(
     shape: Shape = RoundedCornerShape(24.dp),
     backdrop: LayerBackdrop? = null,
     active: Boolean = false,
+    dock: Boolean = false,
 ): Modifier {
     val g = LocalGlass.current
     val edge = Brush.linearGradient(0f to g.rim, .45f to g.low, .70f to g.low, 1f to g.rim)
+    val scene = backdrop ?: LocalScene.current
     val fill = when {
-        active -> g.on
+        active -> glassSelectionColor()
+        dock && !g.solid -> if (g.dark) Color.Black.copy(alpha = .56f) else Color.White.copy(alpha = .60f)
         backdrop == null -> g.fill
         else -> g.raised
     }
+    val compactLens = backdrop == null || dock
     val framed = border(BorderStroke(.75.dp, edge), shape).clip(shape)
-    if (g.solid || backdrop == null) return framed.background(fill)
+    if (g.solid || scene == null) return framed.background(fill)
     return framed.drawBackdrop(
-        backdrop, { shape }, effects = {
+        scene, { shape }, effects = {
             vibrancy()
-            blur(24.dp.toPx())
-            lens(14.dp.toPx(), 22.dp.toPx())
+            if (compactLens) lens(9.dp.toPx(), 12.dp.toPx()) else lens(14.dp.toPx(), 22.dp.toPx())
         },
         shadow = null, highlight = null,
         onDrawSurface = {
             // Keep bright scrolling text from showing through the controls.
-            if (g.dark) drawRect(g.sky.first().copy(alpha = .52f))
+            if (g.dark && !compactLens) drawRect(g.sky.first().copy(alpha = .52f))
             drawRect(fill)
         },
     )
@@ -109,13 +116,18 @@ fun GlassDialog(
     properties: DialogProperties = DialogProperties(),
 ) {
     Dialog(onDismissRequest, properties = properties) {
-        Column(Modifier.imePadding().clip(Bar).wallpaper().glass(Bar)
-            .verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            ProvideTextStyle(MaterialTheme.typography.headlineSmall, title)
-            text()
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                dismissButton()
-                confirmButton()
+        CompositionLocalProvider(LocalScene provides null) {
+            val glass = LocalGlass.current
+            val panel = Modifier.imePadding().clip(Bar)
+            val base = if (glass.showWallpaper) panel.background(glass.surface.copy(alpha = .92f)) else panel.wallpaper()
+            Column(base.glass(Bar)
+                .verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                ProvideTextStyle(MaterialTheme.typography.headlineSmall, title)
+                text()
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    dismissButton()
+                    confirmButton()
+                }
             }
         }
     }

@@ -4,8 +4,6 @@
     <color name="splash_background_dark">#080A1C</color>
 
     <!-- Widget colors (light default; overridden in values-night) -->
-    <color name="widget_text">#17122B</color>
-    <color name="widget_text_muted">#453E5E</color>
-    <color name="widget_primary_ink">#4A3357</color>
     <color name="widget_urgent_ink">#4B2E83</color>
+    <color name="widget_solid">#FFFFFF</color>
 </resources>

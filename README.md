@@ -52,7 +52,7 @@ For anyone whose notes are spread across five apps, scraps of paper and the back
 | ☁️ **Keep a copy elsewhere** | Optional: a folder (such as Google Drive), GitHub, or your own database (Supabase). See [below](#%EF%B8%8F-keep-a-copy-elsewhere). |
 | 🤖 **AI helper** | Optional: summarise a note, suggest a title or tags, pull out the to-dos, or tidy up the writing. Works with ChatGPT (OpenAI), Gemini (Google) or Claude (Anthropic). |
 | 📤 **Share in and out** | Share text from any app into QUASAR, or share a note out to any app. |
-| 🧊 **Glass look** | Clear glass panels over soft colours: Aurora, Bloom, Mist, Mono, or your wallpaper's colours. Light, dark, or match the phone. Prefer it plain? Turn on **Solid look**. |
+| 🧊 **Glass look** | Clear glass panels over soft colours: Aurora, Bloom, Mist, Mono, or your home-screen wallpaper. Light, dark, or match the phone. Prefer it plain? Turn on **Solid look**. |
 | 👆 **Quick ways in** | Hold the app icon for a new note, voice note or checklist, or add the **Quick note** button to the panel you pull down from the top. |
 | 🔒 **Private** | No tracking. QUASAR checks GitHub for new versions. Sync, cloud files, AI and speech downloads run when you use those features. Sync keys and your backup key are locked with Android Keystore. |
 

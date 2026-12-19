@@ -92,7 +92,6 @@ import dev.localnotes.ui.components.glass
 import dev.localnotes.ui.components.press
 import dev.localnotes.ui.theme.LocalGlass
 import dev.localnotes.ui.theme.sky
-import dev.localnotes.ui.theme.wallpaper
 import java.text.DateFormat
 import java.util.Date
 
@@ -201,7 +200,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
     }
 
     val edges = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-    Box(Modifier.fillMaxSize().wallpaper().windowInsetsPadding(edges), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(edges), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.widthIn(max = 680.dp).fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
@@ -239,7 +238,10 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Solid look", Modifier.weight(1f))
-                    Switch(s.solid, { value -> upd { it.copy(solid = value) } }, Modifier.semantics { contentDescription = "Solid look" })
+                    Switch(s.solid, { value ->
+                        upd { it.copy(solid = value) }
+                        dev.localnotes.widget.QuickNoteWidget.refresh(ctx)
+                    }, Modifier.semantics { contentDescription = "Solid look" })
                 }
                 Text(
                     if (LocalGlass.current.solid && !s.solid) "Your phone has turned on the solid look."

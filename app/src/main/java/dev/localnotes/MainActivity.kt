@@ -49,6 +49,7 @@ import dev.localnotes.ui.home.HomeScreen
 import dev.localnotes.ui.home.HomeViewModel
 import dev.localnotes.ui.settings.SettingsScreen
 import dev.localnotes.ui.theme.GlassTheme
+import dev.localnotes.ui.theme.GlassBackground
 import dev.localnotes.ui.theme.LocalGlass
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -112,13 +113,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Create an alpha-capable surface before the first frame, including on theme switches.
+        window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
+        window.setBackgroundDrawableResource(android.R.color.transparent)
         if (savedInstanceState == null) handle(intent) // not again after the screen turns
         setContent {
             val settings by app.settings.state.collectAsState()
             val updateRelease by app.update.collectAsState()
             GlassTheme(settings) {
                 val nav = rememberNavController()
-                AppNav(nav)
+                GlassBackground { AppNav(nav) }
                 val p = pending.value
                 LaunchedEffect(p) {
                     when (p) {

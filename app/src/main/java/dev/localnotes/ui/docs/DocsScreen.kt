@@ -79,7 +79,6 @@ import dev.localnotes.ui.components.glass
 import dev.localnotes.ui.components.plainField
 import dev.localnotes.ui.components.press
 import dev.localnotes.ui.theme.LocalGlass
-import dev.localnotes.ui.theme.wallpaper
 import kotlinx.coroutines.launch
 
 @Composable
@@ -192,7 +191,7 @@ private fun DocsBrowser(
     val edges = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     val searching = searchWords.isNotEmpty()
 
-    Box(Modifier.fillMaxSize().wallpaper().windowInsetsPadding(edges), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().windowInsetsPadding(edges), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = 720.dp).fillMaxSize()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
@@ -392,7 +391,7 @@ private fun DocReader(
     val focus = LocalFocusManager.current
     val edges = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
 
-    Column(Modifier.fillMaxSize().wallpaper().windowInsetsPadding(edges)) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(edges)) {
         Row(
             Modifier.fillMaxWidth().widthIn(max = 720.dp).align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp, vertical = 10.dp),

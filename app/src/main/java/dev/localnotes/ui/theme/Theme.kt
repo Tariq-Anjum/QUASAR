@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
+import android.view.WindowManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -13,6 +14,12 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -33,11 +40,16 @@ import dev.localnotes.data.AppSettings
 import dev.localnotes.data.GlassMood
 import dev.localnotes.data.ThemeMode
 
-data class GlassPalette(val dark: Boolean, val solid: Boolean, val sky: List<Color>) {
+data class GlassPalette(val dark: Boolean, val solid: Boolean, val sky: List<Color>, val showWallpaper: Boolean) {
     val scrim = sky.first().copy(alpha = .68f)
     val badgeInk = Color(0xFF17122B)
     val surface = if (dark) Color(0xFF161C30) else Color.White
-    val fill = if (solid) surface else Color.White.copy(alpha = if (dark) .10f else .52f)
+    val fill = when {
+        solid -> surface
+        showWallpaper && dark -> Color.Black.copy(alpha = .16f)
+        showWallpaper -> Color.White.copy(alpha = .32f)
+        else -> Color.White.copy(alpha = if (dark) .10f else .52f)
+    }
     val raised = if (solid) surface else Color.White.copy(alpha = if (dark) .16f else .72f)
     val rim = Color.White.copy(alpha = if (dark) .42f else .95f)
     val low = if (dark) Color.White.copy(alpha = .12f) else Color(0xFF463278).copy(alpha = .22f)
@@ -70,9 +82,31 @@ fun sky(mood: GlassMood, dark: Boolean): List<Color> {
     }
 }
 
+val LocalScene = staticCompositionLocalOf<LayerBackdrop?> { null }
+
+@Composable
+fun GlassBackground(content: @Composable () -> Unit) {
+    val glass = LocalGlass.current
+    val window = LocalActivity.current!!.window
+    DisposableEffect(window, glass.showWallpaper) {
+        val flag = WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER
+        if (glass.showWallpaper) window.addFlags(flag)
+        onDispose { if (glass.showWallpaper) window.clearFlags(flag) }
+    }
+    // Android composites the user's wallpaper outside the app's drawing layer.
+    val scene = if (glass.solid || glass.showWallpaper) null else rememberLayerBackdrop()
+    Box(Modifier.fillMaxSize()) {
+        val background = Modifier.fillMaxSize()
+        Box(if (scene == null) background.wallpaper() else background.layerBackdrop(scene).wallpaper())
+        CompositionLocalProvider(LocalScene provides scene, content = content)
+    }
+}
+
 @Composable
 fun Modifier.wallpaper(): Modifier {
-    val sky = LocalGlass.current.sky
+    val glass = LocalGlass.current
+    if (glass.showWallpaper) return background(glass.surface.copy(alpha = .64f))
+    val sky = glass.sky
     return drawWithCache {
         val radius = size.width * .9f * .7f
         fun glow(x: Float, y: Float, index: Int) = Offset(size.width * x, size.height * y).let { center ->
@@ -140,7 +174,8 @@ fun GlassTheme(settings: AppSettings, content: @Composable () -> Unit) {
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val glass = GlassPalette(dark, systemSolid() || settings.solid, sky(settings.mood, dark))
+    val solid = systemSolid() || settings.solid
+    val glass = GlassPalette(dark, solid, sky(settings.mood, dark), !solid && settings.mood == GlassMood.WALLPAPER)
     val view = LocalView.current
     val window = LocalActivity.current!!.window
     SideEffect {

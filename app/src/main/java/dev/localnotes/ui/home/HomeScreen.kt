@@ -86,7 +86,7 @@ fun HomeScreen(
     BackHandler(searching || filter != NoteFilter.All) { pick(if (searching) filter else NoteFilter.All) }
     Box(Modifier.fillMaxSize()) {
         val base = if (sheet == null) Modifier else Modifier.clearAndSetSemantics {}
-        Column(base.fillMaxSize().layerBackdrop(layer).wallpaper()
+        Column(base.fillMaxSize().layerBackdrop(layer)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
             horizontalAlignment = Alignment.CenterHorizontally) {
             if (sync is SyncStatus.Running) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -180,10 +180,10 @@ private fun Dock(layer: LayerBackdrop, filter: NoteFilter, pick: (NoteFilter) ->
         val labels = maxWidth >= 400.dp && LocalDensity.current.fontScale <= 1.12f
         val wide = maxWidth >= 340.dp && LocalDensity.current.fontScale <= 1.3f
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).glass(Bar, layer).padding(6.dp)) {
+            Row(Modifier.weight(1f).glass(Bar, layer, dock = true).padding(6.dp)) {
                 @Composable
                 fun Place(label: String, icon: ImageVector, active: Boolean = false, click: () -> Unit) {
-                    val bg = if (active) Modifier.background(LocalGlass.current.on, Bar) else Modifier
+                    val bg = if (active) Modifier.background(glassSelectionColor(), Bar) else Modifier
                     val ink = if (active) LocalGlass.current.onInk else LocalGlass.current.ink
                     Column(Modifier.weight(1f).height(54.dp).then(bg).semantics { selected = active }
                         .press(click), Arrangement.Center, Alignment.CenterHorizontally) {
@@ -197,7 +197,7 @@ private fun Dock(layer: LayerBackdrop, filter: NoteFilter, pick: (NoteFilter) ->
                 if (filter != NoteFilter.Trash) Place("Search", Icons.Outlined.Search, click = search)
             }
             if (filter != NoteFilter.Trash) Row(Modifier.height(64.dp).width(if (wide) 104.dp else 60.dp)
-                .glass(Bar, active = true).press({ open(Sheet.NEW) }), Arrangement.Center, Alignment.CenterVertically) {
+                .glass(Bar, layer, active = true, dock = true).press({ open(Sheet.NEW) }), Arrangement.Center, Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Add, if (wide) null else "New note", tint = LocalGlass.current.onInk)
                 if (wide) Text("New", style = MaterialTheme.typography.titleMedium, color = LocalGlass.current.onInk)
             }

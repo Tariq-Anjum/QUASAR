@@ -1,113 +1,80 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
     android:clipToOutline="true"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="4dp">
 
     <LinearLayout
+        android:id="@+id/widget_write"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:minHeight="48dp"
-        android:background="@drawable/widget_primary_button"
-        android:gravity="center_vertical"
+        android:gravity="center"
         android:orientation="horizontal"
         android:paddingHorizontal="14dp">
 
-        <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_widget_edit"
-            android:tint="@color/widget_primary_ink" />
-
         <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="2"
+            style="@style/WidgetLabel"
+            android:drawableStart="@drawable/ic_widget_edit"
             android:text="@string/widget_write"
-            android:textColor="@color/widget_primary_ink"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:maxLines="2"
+            android:textSize="16sp" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:baselineAligned="false"
+        android:layout_marginTop="4dp"
         android:orientation="horizontal">
 
         <LinearLayout
+            android:id="@+id/widget_voice"
             android:layout_width="0dp"
             android:layout_height="48dp"
             android:layout_weight="1"
-            android:background="@drawable/widget_button"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
             android:gravity="center"
-            android:orientation="horizontal"
-            android:paddingHorizontal="10dp">
-
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_widget_mic"
-                android:tint="@color/widget_text" />
+            android:orientation="horizontal">
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:singleLine="true"
-                android:text="@string/widget_voice"
-                android:textColor="@color/widget_text"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                style="@style/WidgetLabel"
+                android:drawableStart="@drawable/ic_widget_mic"
+                android:text="@string/widget_voice" />
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/widget_list"
             android:layout_width="0dp"
             android:layout_height="48dp"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:background="@drawable/widget_button"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
             android:gravity="center"
-            android:orientation="horizontal"
-            android:paddingHorizontal="10dp">
-
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_widget_checklist"
-                android:tint="@color/widget_text" />
+            android:orientation="horizontal">
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:singleLine="true"
-                android:text="@string/widget_list"
-                android:textColor="@color/widget_text"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                style="@style/WidgetLabel"
+                android:drawableStart="@drawable/ic_widget_checklist"
+                android:text="@string/widget_list" />
         </LinearLayout>
     </LinearLayout>
 
-    <TextView
+    <FrameLayout
+        android:id="@+id/widget_count_target"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginTop="4dp"
-        android:gravity="center"
-        android:paddingHorizontal="12dp"
-        android:singleLine="true"
-        android:text="@string/widget_preview_urgent"
-        android:textColor="@color/widget_text_muted"
-        android:textSize="13sp"
-        android:textStyle="bold" />
+        android:layout_height="48dp">
+        <TextView
+            android:id="@+id/widget_urgent"
+            style="@style/WidgetLabel"
+            android:layout_gravity="center"
+            android:text="@string/widget_preview_urgent" />
+    </FrameLayout>
 </LinearLayout>

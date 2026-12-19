@@ -34,10 +34,12 @@ class QuickNoteWidget : AppWidgetProvider() {
 
     companion object {
         fun views(context: Context, urgentCount: Int) = RemoteViews(context.packageName, R.layout.widget_quick_note).apply {
+            val background = if (context.app.settings.state.value.solid) R.drawable.widget_solid else R.drawable.widget_background
+            setInt(android.R.id.background, "setBackgroundResource", background)
             setOnClickPendingIntent(R.id.widget_write, capture(context, QuickCaptureActivity.MODE_TEXT, 1))
             setOnClickPendingIntent(R.id.widget_voice, open(context, MainActivity.ACTION_NEW_VOICE, 2))
             setOnClickPendingIntent(R.id.widget_list, open(context, MainActivity.ACTION_NEW_LIST, 3))
-            setOnClickPendingIntent(R.id.widget_urgent, open(context, MainActivity.ACTION_SHOW_URGENT, 4))
+            setOnClickPendingIntent(R.id.widget_count_target, open(context, MainActivity.ACTION_SHOW_URGENT, 4))
             setTextViewText(
                 R.id.widget_urgent,
                 if (urgentCount == 0) context.getString(R.string.widget_no_urgent)
