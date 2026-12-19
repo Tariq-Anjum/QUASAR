@@ -9,6 +9,7 @@ import android.provider.OpenableColumns
 import android.provider.DocumentsContract
 import dev.localnotes.core.docs.DocError
 import dev.localnotes.core.docs.DocText
+import dev.localnotes.system.ResponseTooLarge
 import dev.localnotes.system.Termux
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -52,6 +53,11 @@ class Documents(private val context: Context, private val termux: Termux) {
                     resolver.openTypedAssetFileDescriptor(uri, mime, null)?.use { it.createInputStream().use(::limited) }
                 } catch (_: java.io.FileNotFoundException) {
                     null
+                } catch (e: ResponseTooLarge) {
+                    throw e
+                } catch (e: IOException) {
+                    val message = if (mime.startsWith(OFFICE)) "This file is damaged." else "Couldn't read this file."
+                    throw DocError(message).apply { initCause(e) }
                 }
                 if (bytes != null) return@withContext Doc(name, read("copy.$ending", bytes))
             }
@@ -133,7 +139,7 @@ class Documents(private val context: Context, private val termux: Termux) {
     }
 
     private fun limited(input: InputStream): ByteArray =
-        input.readNBytes(MOST + 1).also { if (it.size > MOST) throw DocError(TOO_BIG) }
+        input.readNBytes(MOST + 1).also { if (it.size > MOST) throw ResponseTooLarge(TOO_BIG) }
 
     private companion object {
         const val MOST = 40_000_000

@@ -207,7 +207,9 @@ class Backups(private val context: Context, private val repo: NotesRepository, p
                         if (!entries.add(entry.name)) damaged()
                         val sound = SOUND.matchEntire(entry.name)
                         when {
-                            sound != null -> File(sounds, sound.groupValues[1]).outputStream().use { out -> zip.copyTo(out) }
+                            sound != null -> File(sounds, sound.groupValues[1]).outputStream().use { out ->
+                                RestorePlan.copyAudio(zip, out)
+                            }
                             entry.name == FOLDERS -> folders = readFolders(readText(zip, 8_000_000))
                             entry.name.startsWith("notes/") -> {
                                 val doc = NoteFile.read(readText(zip, 2_000_000))
@@ -226,8 +228,8 @@ class Backups(private val context: Context, private val repo: NotesRepository, p
         if (entries.isEmpty() || sounds.listFiles().orEmpty().any { it.nameWithoutExtension !in docs }) damaged()
         val folderList = folders
         val allFolders = (folderList ?: docs.values.flatMap { it.folderPath }.distinctBy { it.id }).associateBy { it.id }
-        if (folderList != null && (allFolders.size != folderList.size ||
-                allFolders.values.any { it.parentId != null && it.parentId !in allFolders })) damaged()
+        if (folderList != null && allFolders.size != folderList.size) damaged()
+        RestorePlan.checkFolders(allFolders)
         if (docs.values.any { it.note.folderId != null && it.note.folderId !in allFolders }) damaged()
         return Archive(docs.values.toList(), allFolders.values)
     }

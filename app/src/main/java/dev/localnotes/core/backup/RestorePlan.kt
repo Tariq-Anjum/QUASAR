@@ -1,14 +1,43 @@
 package dev.localnotes.core.backup
 
+import dev.localnotes.core.model.Folder
 import dev.localnotes.core.model.Note
 import dev.localnotes.core.sync.NoteDocument
 import dev.localnotes.core.sync.NoteFile
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.UUID
 
 /** Decides what restoring one note does. It never overwrites something different, and doing it twice changes nothing. */
 object RestorePlan {
+    internal fun copyAudio(input: InputStream, output: OutputStream, limit: Long = 256L * 1024 * 1024) {
+        val buffer = ByteArray(64 * 1024)
+        var remaining = limit
+        while (true) {
+            val size = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining + 1).toInt())
+            if (size < 0) return
+            if (size > remaining) throw BackupError("A recording in this backup is too large to restore.")
+            output.write(buffer, 0, size)
+            remaining -= size
+        }
+    }
+
+    internal fun checkFolders(folders: Map<String, Folder>) {
+        val checked = mutableSetOf<String>()
+        for (start in folders.keys) {
+            val path = mutableSetOf<String>()
+            var id: String? = start
+            while (id != null && id !in checked) {
+                val folder = folders[id] ?: throw BackupError("This backup is damaged.")
+                if (!path.add(id)) throw BackupError("This backup is damaged.")
+                id = folder.parentId
+            }
+            checked.addAll(path)
+        }
+    }
+
     /** The note to save, or null when it is already here. [local] looks up a note on this phone. */
     suspend fun toSave(
         saved: Note,

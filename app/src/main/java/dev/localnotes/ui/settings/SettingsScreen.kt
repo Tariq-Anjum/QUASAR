@@ -283,14 +283,20 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
                         if (connections.error.isNotBlank()) {
                             Text(connections.error, style = MaterialTheme.typography.bodySmall, color = LocalGlass.current.danger)
                         }
+                        val signedIn = connections.signedIn
+                        if (signedIn == null && !connections.checking && connections.error.isNotBlank()) {
+                            Text("Couldn't check which tools are signed in.", style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(vm::refreshConnections) { Text("Try again") }
+                        }
                         TOOLS.forEach { (key, label) ->
-                            val isSignedIn = key in connections.signedIn
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(label, Modifier.weight(1f))
-                                if (isSignedIn) {
-                                    Text("Signed in", style = MaterialTheme.typography.bodyMedium, color = LocalGlass.current.muted)
-                                } else {
-                                    OutlinedButton({ vm.signIn(key) }) { Text("Sign in") }
+                                if (signedIn != null) {
+                                    if (key in signedIn) {
+                                        Text("Signed in", style = MaterialTheme.typography.bodyMedium, color = LocalGlass.current.muted)
+                                    } else {
+                                        OutlinedButton({ vm.signIn(key) }) { Text("Sign in") }
+                                    }
                                 }
                             }
                         }

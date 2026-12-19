@@ -49,6 +49,7 @@ fun HomeScreen(
     onSettings: () -> Unit,
     onDocs: () -> Unit = {},
     startFilter: NoteFilter? = null,
+    onStartFilterApplied: () -> Unit = {},
     vm: HomeViewModel,
 ) {
     val notes by vm.notes.collectAsState()
@@ -68,7 +69,6 @@ fun HomeScreen(
     var panelHeight by remember { mutableIntStateOf(0) }
     val trash = filter == NoteFilter.Trash
 
-    LaunchedEffect(startFilter) { if (startFilter != null) vm.filter.value = startFilter }
     LaunchedEffect(Unit) { vm.syncOnOpenOnce() }
     LaunchedEffect(vm) {
         for (id in vm.deleted) {
@@ -82,6 +82,12 @@ fun HomeScreen(
         vm.query.value = ""
         vm.filter.value = f
         scope.launch { list.scrollToItem(0) }
+    }
+    LaunchedEffect(startFilter) {
+        if (startFilter != null) {
+            pick(startFilter)
+            onStartFilterApplied()
+        }
     }
     BackHandler(searching || filter != NoteFilter.All) { pick(if (searching) filter else NoteFilter.All) }
     Box(Modifier.fillMaxSize()) {

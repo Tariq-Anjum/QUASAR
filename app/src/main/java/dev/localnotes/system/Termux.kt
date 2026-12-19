@@ -10,6 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 open class TermuxError(message: String) : IOException(message)
 class SignInNeeded : TermuxError("Sign in first: Settings, then Connections.")
+class ResponseTooLarge(message: String) : TermuxError(message)
 
 /**
  * Runs assets/bridge.sh inside Termux, where the AI tools and rclone (OneDrive) live with their own sign-ins.
@@ -45,7 +47,7 @@ class Termux(private val context: Context) {
     suspend fun text(request: String, what: String = "", input: String = "", seconds: Int = 60): String =
         run(request, what, input, seconds) {
             val bytes = it.readNBytes(MAX_TEXT + 1)
-            if (bytes.size > MAX_TEXT) throw TermuxError("The answer is too large to open here.")
+            if (bytes.size > MAX_TEXT) throw ResponseTooLarge("The answer is too large to open here.")
             bytes.toString(Charsets.UTF_8)
         }
 
@@ -63,14 +65,28 @@ class Termux(private val context: Context) {
         try {
             ServerSocket(0, 16, InetAddress.getByName("127.0.0.1")).use { server ->
                 val active = AtomicReference<Socket?>()
+                val tooLarge = CompletableDeferred<ResponseTooLarge>()
                 coroutineScope {
                     val answer = async {
-                        runCatching { accept(server, active, pass).use { read(it.getInputStream()) } }
+                        runCatching {
+                            accept(server, active, pass).use {
+                                try {
+                                    read(it.getInputStream())
+                                } catch (e: ResponseTooLarge) {
+                                    // Closing the socket can make Termux report a failed command.
+                                    tooLarge.complete(e)
+                                    throw e
+                                }
+                            }
+                        }
                     }
                     try {
                         val received = withTimeoutOrNull(seconds * 1000L) {
                             start(arrayOf(server.localPort.toString(), pass, request, what), input, result, seconds)
-                            problem(done.await())?.let { throw it }
+                            select<Unit> {
+                                tooLarge.onAwait { throw it }
+                                done.onAwait { problem(it)?.let { error -> throw error } }
+                            }
                             answer.await()
                         } ?: throw TermuxError("That took too long. Check your internet and try again.")
                         received.getOrThrow()

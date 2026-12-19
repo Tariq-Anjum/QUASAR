@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 data class ConnectionsUi(
     val termuxState: Termux.State = Termux.State.MISSING,
     val checking: Boolean = false,
-    val signedIn: Set<String> = emptySet(),
+    val signedIn: Set<String>? = null,
     val error: String = "",
 )
 
@@ -72,7 +72,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
         statusJob?.cancel()
         statusJob = viewModelScope.launch {
-            _connections.value = _connections.value.copy(termuxState = state, checking = true, error = "")
+            _connections.value = ConnectionsUi(termuxState = state, checking = true)
             try {
                 val signedIn = app.termux.text("status")
                     .lines()

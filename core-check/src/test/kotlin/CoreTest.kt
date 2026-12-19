@@ -241,6 +241,38 @@ class CoreTest {
         ZipOutputStream(o).use { z -> files.forEach { (n, t) -> z.putNextEntry(ZipEntry(n)); z.write(t.toByteArray()) } }
     }.toByteArray()
 
+    @Test fun damagedOfficeFilesHaveAPlainError() {
+        val badZipName = zip("word/document.xml" to "<doc/>").apply { this[30] = 0xFF.toByte() }
+        val badXmlEncoding = zip("word/document.xml" to "<?xml version=\"1.0\" encoding=\"invalid-encoding\"?><doc/>")
+        for (bytes in listOf(badZipName, badXmlEncoding)) {
+            assertEquals("This file is damaged.", assertFailsWith<DocError> { DocText.extract("bad.docx", bytes) }.message)
+        }
+    }
+
+    @Test fun restoreRejectsFolderLoopsAndMissingParents() {
+        val root = Folder(id = "root", name = "Root", parentId = null, createdAt = 0)
+        val child = Folder(id = "child", name = "Child", parentId = root.id, createdAt = 0)
+        RestorePlan.checkFolders(listOf(child, root).associateBy { it.id })
+        assertFailsWith<BackupError> { RestorePlan.checkFolders(mapOf(child.id to child)) }
+        for (parent in listOf(root.id, child.id)) {
+            val loop = listOf(child, root.copy(parentId = parent)).associateBy { it.id }
+            assertFailsWith<BackupError> { RestorePlan.checkFolders(loop) }
+        }
+    }
+
+    @Test fun restoreStopsBeforeWritingOversizedAudio() {
+        val output = ByteArrayOutputStream()
+        val audio = byteArrayOf(1, 2, 3)
+        RestorePlan.copyAudio(audio.inputStream(), output, limit = 3)
+        assertContentEquals(audio, output.toByteArray())
+        output.reset()
+        val error = assertFailsWith<BackupError> {
+            RestorePlan.copyAudio((audio + 4.toByte()).inputStream(), output, limit = 3)
+        }
+        assertEquals("A recording in this backup is too large to restore.", error.message)
+        assertTrue(output.size() <= 3)
+    }
+
     @Test fun readsOfficeFiles() {
         val w = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
         assertEquals("Hello world\nसरा & more", DocText.extract("A.DOCX", zip("word/document.xml" to

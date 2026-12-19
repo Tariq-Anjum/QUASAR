@@ -58,7 +58,7 @@ object DocText {
     private fun number(path: String) = path.filter { it.isDigit() }.toIntOrNull() ?: 0
 
     private fun parts(bytes: ByteArray, wanted: (String) -> Boolean): Map<String, ByteArray> {
-        if (!hasZipEnd(bytes)) throw DocError("This file is damaged or locked with a password.")
+        if (!hasZipEnd(bytes)) throw DocError("This file is damaged.")
         val found = linkedMapOf<String, ByteArray>()
         var inflated = 0L
         var kept = 0L
@@ -83,8 +83,10 @@ object DocText {
             }
         } catch (_: IOException) {
             throw DocError("This file is damaged.")
+        } catch (_: IllegalArgumentException) {
+            throw DocError("This file is damaged.")
         }
-        if (found.isEmpty()) throw DocError("This file is damaged or locked with a password.")
+        if (found.isEmpty()) throw DocError("This file is damaged.")
         return found
     }
 
@@ -104,6 +106,8 @@ object DocText {
             parser.setProperty("http://xml.org/sax/properties/lexical-handler", handler)
             parser.parse(ByteArrayInputStream(xml), handler)
         } catch (_: SAXException) {
+            throw DocError("This file is damaged.")
+        } catch (_: IOException) {
             throw DocError("This file is damaged.")
         }
     }

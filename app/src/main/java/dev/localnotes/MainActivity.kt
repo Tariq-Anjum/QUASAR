@@ -37,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import dev.localnotes.core.model.NoteType
 import dev.localnotes.data.NoteFilter
@@ -127,7 +128,11 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(p) {
                     when (p) {
                         is Pending.Open -> nav.navigate("note/${p.id}")
-                        else -> Unit
+                        is Pending.Filter -> {
+                            // Keep the editor and its unfinished fields on the back stack.
+                            if (nav.currentDestination?.route != "home") nav.navigate("home")
+                        }
+                        null -> Unit
                     }
                     if (p is Pending.Open) pending.value = null
                 }
@@ -166,19 +171,21 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AppNav(nav: NavHostController) {
         val home: HomeViewModel = viewModel()
+        val current by nav.currentBackStackEntryAsState()
         NavHost(
             nav,
             startDestination = "home",
             enterTransition = { fadeIn(tween(180)) },
             exitTransition = { fadeOut(tween(120)) },
         ) {
-            composable("home") {
+            composable("home") { entry ->
                 HomeScreen(
                     vm = home,
                     onOpen = { id -> nav.navigate("note/$id") },
                     onSettings = { nav.navigate("settings") },
                     onDocs = { nav.navigate("docs") },
-                    startFilter = (pending.value as? Pending.Filter)?.filter,
+                    startFilter = (pending.value as? Pending.Filter)?.filter.takeIf { current == entry },
+                    onStartFilterApplied = { pending.value = null },
                 )
             }
             composable("note/{id}") {

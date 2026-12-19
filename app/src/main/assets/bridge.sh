@@ -77,7 +77,10 @@ serve() {
       { [ -d "$claude_home" ] && claude auth status > /dev/null 2>&1 && echo claude
         codex login status > /dev/null 2>&1 && echo chatgpt
         agy login --status > /dev/null 2>&1 && echo gemini
-        rclone lsjson --stat --retries 1 --contimeout 3s --timeout 5s onedrive: >/dev/null 2>&1 && echo onedrive
+        if command -v rclone > /dev/null; then
+          remotes=$(rclone listremotes 2>/dev/null) || fail NO_ANSWER
+          grep -qx onedrive: <<< "$remotes" && echo onedrive
+        fi
         true; } 3>&- > ../out < /dev/null
       cat ../out >&3 ;;
     *) fail BAD_REQUEST ;;
