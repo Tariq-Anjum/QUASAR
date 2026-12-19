@@ -140,7 +140,7 @@ internal fun AiTaskPanel(folderId: String?, noteId: String?, onBack: () -> Unit)
                 }) { Text("Undo") }
             }
             review?.let { result ->
-                Proposal(result, picked, busy.isEmpty(), { index ->
+                Proposal(result, picked, busy.isEmpty(), { picked = it }, { index ->
                     picked = if (index in picked) picked - index else picked + index
                 }) {
                     run("Applying changes…") {
@@ -184,10 +184,14 @@ private class AiReview(val proposals: List<AiProposal>, val notes: List<Note>, v
 }
 
 @Composable
-private fun Proposal(review: AiReview, picked: Set<Int>, enabled: Boolean, toggle: (Int) -> Unit, apply: () -> Unit) {
+private fun Proposal(review: AiReview, picked: Set<Int>, enabled: Boolean, pick: (Set<Int>) -> Unit, toggle: (Int) -> Unit, apply: () -> Unit) {
     review.proposals.forEach { if (it.answer.isNotBlank()) Text(it.answer) }
     if (review.changes.isEmpty()) return
     Text("Proposed changes", style = MaterialTheme.typography.titleMedium)
+    val all = review.changes.indices.toSet()
+    TextButton({ pick(if (picked == all) emptySet() else all) }, enabled = enabled) {
+        Text(if (picked == all) "Clear all" else "Select all ${all.size}")
+    }
     review.changes.forEachIndexed { index, change ->
         Row(Modifier.fillMaxWidth().toggleable(index in picked, enabled = enabled, role = Role.Checkbox,
             onValueChange = { toggle(index) }).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

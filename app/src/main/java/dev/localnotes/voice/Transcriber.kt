@@ -140,7 +140,8 @@ class Transcriber(context: Context) {
 
     private suspend fun transcribeFile(handle: Long, wav: File, language: String, prompt: String): String {
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
-        val words = prompt.toByteArray(Charsets.UTF_8)
+        // In our test hint words made Best skip a sentence, and Better make fewer mistakes (docs/VOICE.md).
+        val words = if (model.value == SpeechModel.TURBO) ByteArray(0) else prompt.toByteArray(Charsets.UTF_8)
         val parts = mutableListOf<String>()
         Recorder.readChunks(wav) { samples ->
             currentCoroutineContext().ensureActive()

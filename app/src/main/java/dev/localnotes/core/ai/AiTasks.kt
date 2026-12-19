@@ -89,11 +89,19 @@ object AiTasks {
             .put("body", body).put("excerpt", excerpt).toString()
 
     fun parse(reply: String, notes: List<Note>, folders: List<Folder>, excerpts: Set<String> = emptySet()): AiProposal {
+        val json = unwrap(reply)
+        if ('{' !in json && json.isNotBlank()) return AiProposal(json.take(8_000), emptyList()) // plain words: only an answer
         return try {
-            readProposal(reply, notes, folders, excerpts)
+            readProposal(json, notes, folders, excerpts)
         } catch (_: Exception) {
             throw IllegalArgumentException("The AI sent an invalid answer. Nothing was changed. Try asking again.")
         }
+    }
+
+    /** Some AIs put their reply in a Markdown code block even when told not to. */
+    private fun unwrap(reply: String): String {
+        val text = reply.trim()
+        return fence.matchEntire(text)?.groupValues?.get(1)?.trim() ?: text
     }
 
     private fun readProposal(reply: String, notes: List<Note>, folders: List<Folder>, excerpts: Set<String>): AiProposal {
@@ -159,6 +167,7 @@ object AiTasks {
         }
     }
 
+    private val fence = Regex("```(?:json)?\\s*\\n(.*)\\n\\s*```", RegexOption.DOT_MATCHES_ALL)
     private val derivedBodies = setOf(NoteType.BUDGET, NoteType.ITINERARY)
     private val taskLists = setOf(NoteType.CHECKLIST, NoteType.TODO)
     private val taskLine = Regex("""- \[([ xX])] .+""")

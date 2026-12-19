@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,12 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.lifecycleScope
 import dev.localnotes.app
 import dev.localnotes.ui.components.GlassDialog
 import dev.localnotes.ui.theme.GlassTheme
 import dev.localnotes.widget.QuickNoteWidget
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +47,7 @@ class VoiceCaptureActivity : ComponentActivity() {
     private var retryFile by mutableStateOf<File?>(null)
     private val level = MutableStateFlow(0f)
     private val recorder = Recorder()
+    private var cancelled = false
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) record() else problem = "Allow the microphone to record a voice note."
     }
@@ -65,7 +67,7 @@ class VoiceCaptureActivity : ComponentActivity() {
                     }
                 }
                 GlassDialog(
-                    onDismissRequest = { if (!saving && retryFile == null) finish() },
+                    onDismissRequest = { if (startedAt > 0L && problem == null) stop() else if (!saving && retryFile == null) finish() },
                     title = { Text("Voice note") },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -84,14 +86,14 @@ class VoiceCaptureActivity : ComponentActivity() {
                     confirmButton = {
                         val pending = retryFile
                         if (pending != null) TextButton(onClick = {
-                            lifecycleScope.launch { save(pending) }
+                            app.scope.launch(Dispatchers.Main) { save(pending) }
                         }, enabled = !saving) { Text("Try saving again") }
                         else TextButton(onClick = ::stop, enabled = startedAt > 0L && !saving && problem == null) {
                             Text("Stop and save")
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { retryFile?.delete(); finish() }, enabled = !saving) {
+                        TextButton(onClick = { cancelled = true; recorder.stop(); retryFile?.delete(); finish() }, enabled = !saving) {
                             Text(if (retryFile != null) "Discard recording" else if (problem == null) "Cancel" else "Close")
                         }
                     },
@@ -103,15 +105,18 @@ class VoiceCaptureActivity : ComponentActivity() {
     }
 
     private fun stop() {
+        if (saving) return
         saving = true
         recorder.stop()
     }
 
     private fun record() {
         startedAt = SystemClock.elapsedRealtime()
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val file = File(audioDir(this), "${UUID.randomUUID()}.wav")
         val useSilence = app.settings.state.value.stopOnSilence
-        lifecycleScope.launch {
+        // Outlives this window, so a call, the screen going off or a theme change cannot lose the recording.
+        app.scope.launch(Dispatchers.Main) {
             var lastSound = SystemClock.elapsedRealtime()
             var heardSound = false
             try {
@@ -126,14 +131,16 @@ class VoiceCaptureActivity : ComponentActivity() {
                         runOnUiThread { if (!isFinishing && !saving) stop() }
                     }
                 }
-                if (saving) save(file)
+                if (cancelled) file.delete() else save(file)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (file.length() > 44 && !isFinishing) save(file)
-                else problem = "Couldn't record. Please try again."
-            } finally {
-                if (!saving && retryFile != file) file.delete()
+                if (file.length() > 44 && !cancelled) save(file)
+                else {
+                    file.delete()
+                    saving = false
+                    problem = "Couldn't record. Please try again."
+                }
             }
         }
     }
@@ -142,6 +149,7 @@ class VoiceCaptureActivity : ComponentActivity() {
         saving = true
         problem = null
         if (file.length() <= 44) {
+            file.delete()
             saving = false
             problem = "No audio was recorded. Please try again."
             return@withContext
@@ -162,7 +170,7 @@ class VoiceCaptureActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (startedAt > 0L && !saving && retryFile == null) finish()
+        if (startedAt > 0L && !cancelled && problem == null) stop()
     }
 
     override fun onDestroy() {

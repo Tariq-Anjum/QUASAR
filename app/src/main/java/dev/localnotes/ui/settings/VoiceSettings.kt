@@ -30,7 +30,7 @@ internal fun VoiceSettings(app: NotesApp) {
     var problem by remember { mutableStateOf(false) }
 
     if (app.transcriber.engineInstalled) {
-        Text("Better is recommended. Best needs more space and may take longer.")
+        Text("Better is recommended: it is quick and uses your words below. Best is slower and ignores them.")
         SpeechModel.entries.forEach { model ->
             if (model == active) Text("In use: ${model.label}")
             else OutlinedButton(enabled = download == null, onClick = {

@@ -42,6 +42,15 @@ class Round3Test {
         }
     }
 
+    @Test fun acceptsCodeBlocksAndPlainAnswers() {
+        val rename = """{"answer":"","actions":[{"action":"rename","id":"a","title":"New"}]}"""
+        assertEquals(AiChange.Rename("a", "New"), AiTasks.parse("```json\n$rename\n```", listOf(note), emptyList()).changes.single())
+        val plain = AiTasks.parse("You have two notes about tax.", listOf(note), emptyList())
+        assertEquals("You have two notes about tax.", plain.answer)
+        assertTrue(plain.changes.isEmpty())
+        assertFailsWith<IllegalArgumentException> { AiTasks.parse("Sure! $rename", listOf(note), emptyList()) }
+    }
+
     @Test fun rejectsMalformedAndOutOfScopeActions() {
         val invalid = listOf(
             """{"answer":"", "actions":[{"action":"delete_forever","id":"a"}]}""",
