@@ -206,7 +206,7 @@ private fun DocsBrowser(
             }
 
             item {
-                Column(Modifier.fillMaxWidth().glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth().glass(frosted = true).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Google Drive or phone", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
                     Text(
                         "Open a PDF, Word, PowerPoint, Excel, or text file.",
@@ -218,7 +218,7 @@ private fun DocsBrowser(
             }
 
             item {
-                Column(Modifier.fillMaxWidth().glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth().glass(frosted = true).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("OneDrive", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
@@ -355,7 +355,7 @@ private fun DocsBrowser(
 @Composable
 private fun OneDriveRow(file: CloudFile, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().glass(Tile).press(onClick).padding(14.dp),
+        Modifier.fillMaxWidth().glass(Tile, frosted = true).press(onClick).padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -433,7 +433,7 @@ private fun DocReader(
             Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp).fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
                 .padding(horizontal = 12.dp, vertical = 8.dp)
-                .glass(Bar, layer).padding(10.dp),
+                .glass(Bar, layer, frosted = true).padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
