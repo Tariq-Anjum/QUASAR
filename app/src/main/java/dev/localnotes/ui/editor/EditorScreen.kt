@@ -1,14 +1,11 @@
 package dev.localnotes.ui.editor
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.media.MediaPlayer
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -25,16 +22,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.localnotes.core.ai.AiAction
 import dev.localnotes.core.model.Note
 import dev.localnotes.core.model.NoteType
+import dev.localnotes.ui.ai.AiTaskPanel
 import dev.localnotes.ui.components.*
 import dev.localnotes.ui.home.FolderPickerDialog
 import dev.localnotes.ui.theme.*
+import dev.localnotes.voice.VoiceCaptureActivity
+import dev.localnotes.voice.VoiceProcessingService
+import dev.localnotes.voice.originalTranscript
 
 @Composable
 fun EditorScreen(onBack: () -> Unit, onDeleted: (String) -> Unit, vm: EditorViewModel = viewModel()) {
@@ -43,6 +45,7 @@ fun EditorScreen(onBack: () -> Unit, onDeleted: (String) -> Unit, vm: EditorView
     val ai by vm.ai.collectAsState()
     val ctx = LocalContext.current
     var aiMenu by remember { mutableStateOf(false) }
+    var askAi by rememberSaveable { mutableStateOf(false) }
     var pickFolder by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf(false) }
     val n = note ?: return
@@ -91,6 +94,10 @@ fun EditorScreen(onBack: () -> Unit, onDeleted: (String) -> Unit, vm: EditorView
             Box {
                 IconButton({ aiMenu = true }) { Icon(Icons.Outlined.AutoAwesome, "AI help") }
                 DropdownMenu(aiMenu, { aiMenu = false }, shape = Tile) {
+                    DropdownMenuItem({ Text("Ask or tell the AI") }, {
+                        aiMenu = false
+                        vm.openAi { askAi = true }
+                    })
                     AiAction.entries.forEach { a -> DropdownMenuItem({ Text(a.label) }, { aiMenu = false; vm.runAi(a) }) }
                 }
             }
@@ -107,6 +114,9 @@ fun EditorScreen(onBack: () -> Unit, onDeleted: (String) -> Unit, vm: EditorView
     if (adding) TagDialog(n, vm) { adding = false }
     if (pickFolder) FolderPickerDialog(folders, n.folderId, onDismiss = { pickFolder = false }, onPick = { vm.setFolder(it); pickFolder = false })
 
+    if (askAi) Dialog({ askAi = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        AiTaskPanel(null, n.id) { askAi = false }
+    }
     when (val a = ai) {
         is AiState.Working -> GlassDialog({}, confirmButton = {}, title = { Text(a.action.label) },
             text = { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { CircularProgressIndicator(); Text("Thinking…") } })
@@ -167,58 +177,65 @@ private fun TagDialog(n: Note, vm: EditorViewModel, close: () -> Unit) {
 @Composable
 private fun VoiceEditor(n: Note, vm: EditorViewModel) {
     val ctx = LocalContext.current
-    val v by vm.voice.collectAsState()
+    val statuses by VoiceProcessingService.states.collectAsState()
+    val status = statuses[n.id]
+    val writing = status == VoiceProcessingService.WRITING
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
-    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.startRecording() }
     var replace by rememberSaveable { mutableStateOf(false) }
+    var showOriginal by rememberSaveable { mutableStateOf(false) }
+    var openedRecorder by rememberSaveable(n.id) { mutableStateOf(false) }
+    val original = remember(n.data) { n.originalTranscript() }
+
     DisposableEffect(Unit) { onDispose { player?.release() } }
     fun record() {
         player?.release()
         player = null
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-            vm.startRecording()
-        else askMic.launch(Manifest.permission.RECORD_AUDIO)
+        vm.openRecorder {
+            ctx.startActivity(Intent(ctx, VoiceCaptureActivity::class.java)
+                .putExtra(VoiceProcessingService.EXTRA_NOTE, n.id))
+        }
+    }
+    LaunchedEffect(n.id) {
+        if (n.isBlank && !openedRecorder) {
+            openedRecorder = true
+            record()
+        }
     }
     if (replace) GlassDialog(
         onDismissRequest = { replace = false },
-        title = { Text("Replace recording?") },
-        text = { Text("The old audio will be lost. Your written text will stay.") },
-        confirmButton = { TextButton({ replace = false; record() }) { Text("Replace") } },
+        title = { Text("Record again?") },
+        text = { Text("Your written text stays. The recording is replaced only when you save a new one.") },
+        confirmButton = { TextButton({ replace = false; record() }) { Text("Record") } },
         dismissButton = { TextButton({ replace = false }) { Text("Cancel") } },
     )
     Column(Modifier.fillMaxWidth().glass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (v.recording) {
-            Button(vm::stopRecording) { Text("Stop recording") }
-            LinearProgressIndicator(progress = { v.level }, modifier = Modifier.fillMaxWidth().height(14.dp)
-                .semantics { contentDescription = "Microphone level" })
-        } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ if (n.audioFile != null) replace = true else record() }, enabled = !v.transcribing) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({ if (n.audioFile != null) replace = true else record() }, enabled = !writing) {
                 Icon(Icons.Outlined.Mic, null)
                 Text(if (n.audioFile == null) "Record" else "Record again")
             }
-            vm.recordingFile()?.let { f ->
+            vm.recordingFile()?.let { file ->
                 OutlinedButton({
                     player?.release()
-                    player = MediaPlayer.create(ctx, android.net.Uri.fromFile(f))?.apply {
+                    player = MediaPlayer.create(ctx, android.net.Uri.fromFile(file))?.apply {
                         setOnCompletionListener { it.release(); player = null }
                         start()
                     }
                 }) { Text("Play") }
+                if (vm.engineInstalled && !writing) {
+                    TextButton({ vm.openRecorder { VoiceProcessingService.start(ctx, n.id) } }) {
+                        Text(if (original.isEmpty()) "Write it down" else "Write it down again")
+                    }
+                }
             }
         }
-        if (v.transcribing) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { CircularProgressIndicator(Modifier.heightIn(max = 20.dp)); Text("Writing down what you said…") }
-        v.downloading?.let { p ->
-            Text("Downloading the speech model (about 75 MB)…")
-            androidx.compose.material3.LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+        status?.let { Text(it) }
+        if (!vm.engineInstalled) Text("Speech-to-text isn't included in this app build.")
+        if (original.isNotBlank() && original != n.body) {
+            TextButton({ showOriginal = !showOriginal }) { Text(if (showOriginal) "Hide original text" else "Show original text") }
+            if (showOriginal) SelectionContainer { Text(original) }
         }
-        if (vm.engineInstalled && !vm.transcriberReady && v.downloading == null) {
-            TextButton(vm::downloadModel) { Text("Download speech model (once, about 75 MB)") }
-        }
-        if (n.audioFile != null && vm.transcriberReady && !v.transcribing && !v.recording) {
-            TextButton(vm::transcribe) { Text("Write it down again") }
-        }
-        v.message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Text("Recordings stay on this phone. Only the written text syncs.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+        Text("The recording stays on this phone.", style = MaterialTheme.typography.bodySmall)
     }
     PlainBody(n, vm, hint = "What you said shows up here. You can edit it.")
 }

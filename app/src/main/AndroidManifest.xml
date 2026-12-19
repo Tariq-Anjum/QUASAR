@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Only used while you record a voice note. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
     <!-- Only used to show reminders for notes that have a due date. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Only used to re-schedule note reminders after you restart the phone. -->
@@ -57,6 +60,18 @@
             android:taskAffinity=""
             android:theme="@style/Theme.Notes.Capture"
             android:windowSoftInputMode="stateVisible|adjustResize" />
+
+        <activity
+            android:name=".voice.VoiceCaptureActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.Notes.Capture" />
+
+        <service
+            android:name=".voice.VoiceProcessingService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync|mediaProcessing" />
 
         <receiver
             android:name=".widget.QuickNoteWidget"

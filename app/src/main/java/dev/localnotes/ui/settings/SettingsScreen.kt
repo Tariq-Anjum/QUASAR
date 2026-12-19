@@ -319,7 +319,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
                 }) { Text(if (setupCopied) "Copied" else "Copy") }
             }
 
-            Section("AI helper", "Uses your own plan, no keys. A note is sent only when you tap an AI button.") {
+            Section("AI helper", "Uses your own plan. Notes are sent when you ask your AI to work on them.") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AiVendor.entries.forEach { v -> Choice(v.label, s.aiVendor == v) { upd { it.copy(aiVendor = v) } } }
                 }
@@ -432,16 +432,8 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
                 ) { Text("Check for updates") }
             }
 
-            Section("Voice notes", "Speech is turned into text on this phone. Nothing is uploaded.") {
-                val t = app.transcriber
-                Text(
-                    when {
-                        !t.engineInstalled -> "Speech-to-text isn't included in this copy of the app. Recording still works."
-                        t.modelReady -> "Speech model is ready."
-                        else -> "Tap Download in a voice note to get the speech model (about 75 MB)."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            Section("Voice notes", "Speech and titles are made on this phone. Voice notes never go to an AI unless you ask it yourself.") {
+                VoiceSettings(app)
             }
 
             Text("QUASAR · free and open source · Apache 2.0", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)

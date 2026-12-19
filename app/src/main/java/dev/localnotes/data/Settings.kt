@@ -25,6 +25,9 @@ data class AppSettings(
     val solid: Boolean = false,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val aiVendor: AiVendor = AiVendor.CLAUDE,
+    val speechLanguage: String = "auto",
+    val speechWords: String = "",
+    val stopOnSilence: Boolean = false,
     val githubOwner: String = "",
     val githubRepo: String = "",
     val githubBranch: String = "main",
@@ -65,6 +68,9 @@ class SettingsStore(context: Context) {
             putBoolean("solid", next.solid)
             putString("theme", next.theme.name)
             putString("aiVendor", next.aiVendor.name)
+            putString("speechLanguage", next.speechLanguage)
+            putString("speechWords", next.speechWords)
+            putBoolean("stopOnSilence", next.stopOnSilence)
             putString("backupUri", next.backupUri)
             putString("backupLabel", next.backupLabel)
             putLong("lastBackup", next.lastBackup)
@@ -91,6 +97,9 @@ class SettingsStore(context: Context) {
             solid = prefs.getBoolean("solid", false),
             theme = runCatching { ThemeMode.valueOf(s("theme", d.theme.name)) }.getOrDefault(d.theme),
             aiVendor = runCatching { AiVendor.valueOf(s("aiVendor", d.aiVendor.name)) }.getOrDefault(d.aiVendor),
+            speechLanguage = s("speechLanguage", d.speechLanguage),
+            speechWords = s("speechWords", ""),
+            stopOnSilence = prefs.getBoolean("stopOnSilence", false),
             backupUri = s("backupUri", ""),
             backupLabel = s("backupLabel", ""),
             lastBackup = prefs.getLong("lastBackup", 0),

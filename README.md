@@ -50,7 +50,7 @@ For anyone whose notes are spread across five apps, scraps of paper and the back
 | 🔍 **Search** | Finds words in titles, notes and tags as you type. |
 | 🗑️ **Bin** | Deleted notes wait 30 days before they go, so you can bring them back. Every delete has **Undo**. |
 | ☁️ **Keep a copy elsewhere** | Optional: a folder (such as Google Drive), GitHub, or your own database (Supabase). See [below](#%EF%B8%8F-keep-a-copy-elsewhere). |
-| 🤖 **AI helper** | Optional: summarise a note, suggest a title or tags, pull out the to-dos, or tidy up the writing. Works with ChatGPT (OpenAI), Gemini (Google) or Claude (Anthropic). |
+| 🤖 **AI helper** | Ask a question or give a task for one note, a folder, or all your notes. Review changes before you apply them. Summaries and the other shortcuts are still in the note menu. Works with ChatGPT (OpenAI), Gemini (Google) or Claude (Anthropic). |
 | 📤 **Share in and out** | Share text from any app into QUASAR, or share a note out to any app. |
 | 🧊 **Glass look** | Clear glass panels over soft colours: Aurora, Bloom, Mist, Mono, or your home-screen wallpaper. Light, dark, or match the phone. Prefer it plain? Turn on **Solid look**. |
 | 👆 **Quick ways in** | Hold the app icon for a new note, voice note or checklist, or add the **Quick note** button to the panel you pull down from the top. |
@@ -133,13 +133,14 @@ Install Termux from its official project or F-Droid. Open Termux and run this li
 curl -fsSL https://raw.githubusercontent.com/Tariq-Anjum/QUASAR/main/scripts/termux-setup.sh | bash
 ```
 
-In QUASAR, go to **Settings → Connections**, allow Termux and sign in to the services you need. To use AI, open a note and pick an action from the AI menu. The chosen AI service receives the text you ask it to work on. Your sign-in stays with the tool in Termux.
+In QUASAR, go to **Settings → Connections**, allow Termux and sign in to the services you need. Open **Ask AI** from your notes or a folder, or pick **Ask or tell the AI** from a note’s AI menu. QUASAR shows how many notes the request will send. For a task, tick the changes you want to apply. You can undo the changes from the same screen. The chosen service receives the text you send. Your sign-in stays with the tool in Termux.
 
 ## 🧭 Good to know
 
 - **Android 14 or newer only.** That keeps the app simpler and safer.
 - **Android backup:** your phone may also include notes in its normal Android backup. QUASAR's password-locked backup is a separate file that also includes your recordings.
-- **Speech model:** the first voice note downloads about 75 MB once, from Hugging Face. After that it works without the internet.
+- **Voice notes:** tap Record, then Stop and save. QUASAR saves the audio first and writes it down and names it on your phone. Voice notes never send audio or text to an AI on their own.
+- **Speech files:** the first recording downloads Basic (78 MB) from Hugging Face unless you already picked a model. In **Settings → Voice notes**, choose Better (190 MB, recommended) or Best (574 MB), set the spoken language, and add words like names you use often. Once downloaded, speech works offline.
 - **Removing the app** deletes the notes on the phone. Copies you synced elsewhere stay where they are.
 
 <details>

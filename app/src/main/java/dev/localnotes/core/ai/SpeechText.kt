@@ -19,6 +19,8 @@ object SpeechText {
         return result.joinToString(", ")
     }
 
+    fun hasWords(transcript: String): Boolean = nonSpeech.replace(transcript, "").any(Char::isLetterOrDigit)
+
     fun title(transcript: String): String {
         val spoken = transcript.replace(nonSpeech, " ").trim()
         val sentence = spoken.split(sentenceEnd).firstNotNullOfOrNull { line ->

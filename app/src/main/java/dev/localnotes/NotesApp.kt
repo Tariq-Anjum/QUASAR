@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.SystemClock
 import dev.localnotes.core.ai.AiAction
 import dev.localnotes.core.ai.AiPrompts
+import dev.localnotes.core.ai.AiVendor
 import dev.localnotes.core.update.UpdateRules
 import dev.localnotes.data.Backups
 import dev.localnotes.data.Documents
@@ -146,8 +147,12 @@ class NotesApp : Application() {
     }
 
     /** Sends [prompt] to the AI chosen in settings, through that company's own tool in Termux. */
-    suspend fun askAi(prompt: String): String =
-        termux.text("ask", settings.state.value.aiVendor.tool, prompt, seconds = 180).trim()
+    suspend fun askAi(prompt: String, vendor: AiVendor = settings.state.value.aiVendor): String {
+        require(prompt.toByteArray().size <= AiPrompts.MOST_BYTES)
+        return termux.text("ask", vendor.tool, prompt, seconds = 180).trim().ifBlank {
+            error("The AI returned an empty answer. Try again.")
+        }
+    }
 
     suspend fun runAi(action: AiAction, title: String, text: String): String = askAi(AiPrompts.forAction(action, title, text))
 }

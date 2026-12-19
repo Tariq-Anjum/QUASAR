@@ -121,6 +121,9 @@ interface NoteDao {
     @Query("DELETE FROM notes WHERE id IN (:ids) AND id NOT IN (SELECT noteId FROM sync_state)")
     suspend fun deleteUnsynced(ids: List<String>)
 
+    @Query("SELECT title FROM notes WHERE deleted = 0 AND title != '' ORDER BY updatedAt DESC LIMIT 250")
+    suspend fun recentTitles(): List<String>
+
     @Query("SELECT audioFile FROM notes WHERE audioFile IS NOT NULL")
     suspend fun audioFiles(): List<String>
 

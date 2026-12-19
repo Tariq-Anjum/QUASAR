@@ -5,74 +5,79 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 
-/**
- * Records the microphone straight into a 16 kHz mono WAV file, the format the
- * speech-to-text engine reads, so no conversion is needed afterwards.
- */
 class Recorder {
-    @Volatile private var running = false
+    @Volatile private var stopping = false
 
-    val isRecording get() = running
-
-    /** Records until [stop] is called. [onLevel] gets a 0..1 loudness value for the meter. */
-    @SuppressLint("MissingPermission") // The screen asks for the microphone first.
-    suspend fun record(out: File, onLevel: (Float) -> Unit = {}) = withContext(Dispatchers.IO) {
+    @SuppressLint("MissingPermission") // VoiceCaptureActivity checks permission before starting.
+    suspend fun record(out: File, onLevel: (Float) -> Unit) = withContext(Dispatchers.IO) {
         val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT, maxOf(min, RATE))
-        val buf = ShortArray(RATE / 10)
-        RandomAccessFile(out, "rw").use { f ->
-            f.setLength(0)
-            f.write(ByteArray(44)) // header filled in at the end
-            var bytes = 0L
-            running = true
-            rec.startRecording()
-            try {
-                while (running && isActive) {
-                    val n = rec.read(buf, 0, buf.size)
-                    if (n <= 0) continue
-                    val bb = ByteBuffer.allocate(n * 2).order(ByteOrder.LITTLE_ENDIAN)
-                    var peak = 0
-                    for (i in 0 until n) { bb.putShort(buf[i]); peak = maxOf(peak, kotlin.math.abs(buf[i].toInt())) }
-                    f.write(bb.array()); bytes += n * 2
-                    onLevel(peak / 32768f)
+        val samples = ShortArray(RATE / 10)
+        val buffer = ByteBuffer.allocate(samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        try {
+            RandomAccessFile(out, "rw").use { file ->
+                file.setLength(0)
+                file.write(ByteArray(44))
+                try {
+                    rec.startRecording()
+                    check(rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Couldn't start recording." }
+                    while (!stopping && isActive) {
+                        val size = rec.read(samples, 0, samples.size)
+                        check(size > 0) { "The microphone stopped." }
+                        buffer.clear()
+                        var peak = 0
+                        for (i in 0 until size) {
+                            buffer.putShort(samples[i])
+                            peak = maxOf(peak, abs(samples[i].toInt()))
+                        }
+                        file.write(buffer.array(), 0, size * 2)
+                        onLevel(peak / 32768f)
+                    }
+                } finally {
+                    val size = file.length() - 44
+                    file.seek(0)
+                    file.write(wavHeader(size))
+                    file.fd.sync()
                 }
-            } finally {
-                running = false
-                rec.stop(); rec.release()
-                f.seek(0); f.write(wavHeader(bytes))
             }
+        } finally {
+            rec.release()
         }
     }
 
-    fun stop() { running = false }
+    fun stop() { stopping = true }
 
     companion object {
-        const val RATE = 16_000
+        private const val RATE = 16_000
 
-        fun wavHeader(dataBytes: Long): ByteArray = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+        private fun wavHeader(dataBytes: Long): ByteArray = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray()); putInt((36 + dataBytes).toInt()); put("WAVE".toByteArray())
             put("fmt ".toByteArray()); putInt(16); putShort(1); putShort(1); putInt(RATE); putInt(RATE * 2)
             putShort(2); putShort(16)
             put("data".toByteArray()); putInt(dataBytes.toInt())
         }.array()
 
-        /** Reads a 16-bit mono WAV into the -1..1 float samples the engine wants. */
-        fun readSamples(file: File): FloatArray {
-            val bytes = file.readBytes()
-            if (bytes.size <= 44) return FloatArray(0)
-            val bb = ByteBuffer.wrap(bytes, 44, bytes.size - 44).order(ByteOrder.LITTLE_ENDIAN)
-            return FloatArray((bytes.size - 44) / 2) { bb.short / 32768f }
+        suspend fun readChunks(file: File, consume: suspend (FloatArray) -> Unit) {
+            RandomAccessFile(file, "r").use { wav ->
+                check(wav.length() > 44) { "There's no sound in this recording." }
+                wav.seek(44)
+                val bytes = ByteArray(RATE * 2 * 120)
+                while (wav.filePointer < wav.length() - 1) {
+                    val size = minOf(bytes.size.toLong(), wav.length() - wav.filePointer).toInt()
+                    wav.readFully(bytes, 0, size)
+                    val buffer = ByteBuffer.wrap(bytes, 0, size).order(ByteOrder.LITTLE_ENDIAN)
+                    consume(FloatArray(size / 2) { buffer.short / 32768f })
+                }
+            }
         }
     }
 }

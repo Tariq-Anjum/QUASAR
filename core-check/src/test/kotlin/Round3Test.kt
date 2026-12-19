@@ -129,6 +129,8 @@ class Round3Test {
         assertTrue(words.startsWith("QUASAR, Hema, दस्तावेज खाता"))
         assertTrue(words.toByteArray().size <= SpeechText.PROMPT_BYTES)
         assertEquals("Book the train to Mumbai", SpeechText.title("Um, okay, book the train to Mumbai. We leave on Friday."))
+        assertFalse(SpeechText.hasWords("[BLANK_AUDIO] (background noise) ♪"))
+        assertTrue(SpeechText.hasWords("QUASAR."))
         assertEquals("Voice note", SpeechText.title("[BLANK_AUDIO] (background noise) ♪"))
         assertEquals("Voice note", SpeechText.title("Um… uh."))
         assertTrue(SpeechText.title("कर्मचारियों ".repeat(50)).toByteArray().size <= 72)

@@ -11,7 +11,6 @@ import dev.localnotes.core.model.Folder
 import dev.localnotes.core.model.Note
 import dev.localnotes.core.model.NoteType
 import dev.localnotes.core.model.Tags
-import dev.localnotes.voice.Recorder
 import dev.localnotes.voice.audioDir
 import dev.localnotes.widget.QuickNoteWidget
 import kotlinx.coroutines.Job
@@ -35,14 +34,6 @@ sealed interface AiState {
     data class Failed(val message: String) : AiState
 }
 
-data class VoiceState(
-    val recording: Boolean = false,
-    val level: Float = 0f,
-    val transcribing: Boolean = false,
-    val downloading: Float? = null,
-    val message: String? = null,
-)
-
 class EditorViewModel(application: Application, handle: SavedStateHandle) : AndroidViewModel(application) {
     private val app = application.app
     private val repo = app.repo
@@ -54,13 +45,11 @@ class EditorViewModel(application: Application, handle: SavedStateHandle) : Andr
     val allTags: StateFlow<List<String>> = repo.observeTags().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val ai = MutableStateFlow<AiState>(AiState.Idle)
-    val voice = MutableStateFlow(VoiceState())
     val settings = app.settings.state
 
     private var saveJob: Job? = null
     private var dirty = false
     private val saving = Mutex()
-    private val recorder = Recorder()
 
     init {
         // Follows the database, so a change from sync shows up here unless there are unsaved edits.
@@ -101,6 +90,8 @@ class EditorViewModel(application: Application, handle: SavedStateHandle) : Andr
         flush(); repo.moveToTrash(noteId); QuickNoteWidget.refresh(getApplication()); done()
     }
 
+    fun openAi(open: () -> Unit) = viewModelScope.launch { flush(); open() }
+
     // ---- AI ----
     fun runAi(action: AiAction) {
         val n = _note.value ?: return
@@ -128,53 +119,12 @@ class EditorViewModel(application: Application, handle: SavedStateHandle) : Andr
 
     fun dismissAi() { ai.value = AiState.Idle }
 
-    // ---- Voice ----
-    private fun audioFile(): File = File(audioDir(getApplication()), "$noteId.wav")
-
-    fun startRecording() {
-        if (recorder.isRecording) return
-        voice.value = voice.value.copy(recording = true, message = null)
-        viewModelScope.launch {
-            runCatching { recorder.record(audioFile()) { lvl -> voice.value = voice.value.copy(level = lvl) } }
-                .onFailure { voice.value = voice.value.copy(message = "Couldn't record: ${it.message}") }
-            voice.value = voice.value.copy(recording = false, level = 0f)
-            update { it.copy(audioFile = audioFile().name) }
-            transcribe()
-        }
-    }
-
-    fun stopRecording() = recorder.stop()
-
-    fun downloadModel() {
-        voice.value = voice.value.copy(downloading = 0f, message = null)
-        viewModelScope.launch {
-            runCatching { app.transcriber.downloadModel { p -> voice.value = voice.value.copy(downloading = p) } }
-                .onFailure { voice.value = voice.value.copy(message = "Download failed: ${it.message}") }
-            voice.value = voice.value.copy(downloading = null)
-            if (app.transcriber.modelReady && _note.value?.audioFile != null) transcribe()
-        }
-    }
-
-    fun transcribe() {
-        val t = app.transcriber
-        if (!t.engineInstalled) { voice.value = voice.value.copy(message = "Recorded. Speech-to-text isn't included in this copy of the app."); return }
-        if (!t.modelReady) { voice.value = voice.value.copy(message = "Recorded. Download the speech model once to turn it into text."); return }
-        val file = audioFile(); if (!file.exists()) return
-        voice.value = voice.value.copy(transcribing = true, message = null)
-        viewModelScope.launch {
-            runCatching { t.transcribe(file) }
-                .onSuccess { text -> if (text.isNotBlank()) update { if (text in it.body) it else it.copy(body = (it.body.trimEnd() + "\n" + text).trim()) } }
-                .onFailure { voice.value = voice.value.copy(message = it.message) }
-            voice.value = voice.value.copy(transcribing = false)
-        }
-    }
+    fun openRecorder(open: () -> Unit) = viewModelScope.launch { flush(); open() }
 
     fun recordingFile(): File? = _note.value?.audioFile?.let { File(audioDir(getApplication()), it) }?.takeIf { it.exists() }
-    val transcriberReady get() = app.transcriber.engineInstalled && app.transcriber.modelReady
     val engineInstalled get() = app.transcriber.engineInstalled
 
     override fun onCleared() {
-        recorder.stop()
         // Save the last edit, and drop notes that were opened and left empty.
         runBlocking(NonCancellable) {
             withContext(NonCancellable) {

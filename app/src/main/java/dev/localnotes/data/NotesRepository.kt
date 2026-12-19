@@ -1,6 +1,10 @@
 package dev.localnotes.data
 
 import androidx.room.withTransaction
+import dev.localnotes.core.ai.AiChange
+import dev.localnotes.core.ai.AiEdits
+import dev.localnotes.core.ai.SpeechText
+import dev.localnotes.core.ai.undo
 import dev.localnotes.core.content.Budget
 import dev.localnotes.core.content.Itinerary
 import dev.localnotes.core.model.Folder
@@ -12,6 +16,7 @@ import dev.localnotes.core.sync.SyncRecord
 import dev.localnotes.core.sync.SyncStateStore
 import dev.localnotes.core.sync.conflictCopy
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /** What the home list shows. */
@@ -108,6 +113,69 @@ class NotesRepository(private val db: NotesDatabase) : LocalNoteStore {
         notes.clearFolder(id, System.currentTimeMillis())
         folders.reparent(id, f.parentId)
         folders.delete(id)
+    }
+
+    suspend fun speechWords(note: Note, custom: String): String {
+        val titles = notes.recentTitles()
+        val names = allFolders().map { it.name }
+        val tags = observeTags().first()
+        val path = folderPath(note.folderId).map { it.name }
+        return SpeechText.prompt(sequenceOf(custom.splitToSequence(',', '\n'), note.tags.asSequence(),
+            path.asSequence(), names.asSequence(), tags.asSequence(), titles.asSequence()).flatten())
+    }
+
+    suspend fun saveRecording(noteId: String?, audio: String): Note = db.withTransaction {
+        val previous = noteId?.let { get(it) }?.takeIf { !it.deleted && it.type == NoteType.VOICE }
+        val note = previous ?: Note(type = NoteType.VOICE)
+        note.copy(
+            title = note.title.ifBlank { SpeechText.FALLBACK_TITLE },
+            audioFile = audio,
+            updatedAt = maxOf(System.currentTimeMillis(), note.updatedAt + 1),
+        ).also { notes.put(it.toEntity()) }
+    }
+
+    suspend fun updateRecording(snapshot: Note, transcript: (Note) -> Note) = db.withTransaction {
+        val current = get(snapshot.id)
+        if (current != null && !current.deleted && current.audioFile == snapshot.audioFile) {
+            val updated = transcript(current)
+            if (updated != current) {
+                notes.put(updated.copy(updatedAt = maxOf(System.currentTimeMillis(), current.updatedAt + 1)).toEntity())
+            }
+        }
+    }
+
+    suspend fun aiScope(noteId: String?, folderId: String?): Pair<List<Note>, List<Folder>> = db.withTransaction {
+        val allFolders = allFolders()
+        val scope = allNotesIncludingDeleted().filter {
+            !it.deleted && (noteId == null || it.id == noteId) && (folderId == null || it.folderId == folderId)
+        }
+        scope.sortedByDescending { it.updatedAt } to allFolders
+    }
+
+    suspend fun applyAi(changes: List<AiChange>, sent: List<Note>, knownFolders: List<Folder>): AiEdits = db.withTransaction {
+        val edits = AiEdits.plan(changes, sent.associateBy { it.id }, allNotesIncludingDeleted().associateBy { it.id },
+            knownFolders.associateBy { it.id }, allFolders().associateBy { it.id }, System.currentTimeMillis())
+        edits.folders.forEach { folders.put(it.toEntity()) }
+        edits.notes.forEach { notes.put(it.after.toEntity()) }
+        edits
+    }
+
+    suspend fun undoAi(edits: AiEdits): Int = db.withTransaction {
+        var skipped = 0
+        val now = System.currentTimeMillis()
+        edits.notes.forEach { edit ->
+            val restored = edit.undo(get(edit.after.id), now)
+            if (restored == null) skipped++ else notes.put(restored.toEntity())
+        }
+        val occupied = allNotesIncludingDeleted().mapNotNull { it.folderId }.toSet()
+        val remaining = allFolders().associateBy { it.id }.toMutableMap()
+        edits.folders.asReversed().forEach { folder ->
+            if (remaining[folder.id] == folder && folder.id !in occupied && remaining.values.none { it.parentId == folder.id }) {
+                folders.delete(folder.id)
+                remaining.remove(folder.id)
+            } else skipped++
+        }
+        skipped
     }
 
     // ---- LocalNoteStore (sync) ----
