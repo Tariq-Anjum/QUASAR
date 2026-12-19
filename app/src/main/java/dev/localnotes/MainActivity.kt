@@ -2,6 +2,7 @@ package dev.localnotes
 
 import android.app.Application
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import androidx.core.net.toUri
@@ -24,6 +25,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -35,14 +38,17 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import dev.localnotes.core.model.NoteType
 import dev.localnotes.data.NoteFilter
 import dev.localnotes.system.AppUpdate
 import dev.localnotes.system.NoteReminders
+import dev.localnotes.ui.ai.AiTaskScreen
 import dev.localnotes.ui.components.GlassDialog
 import dev.localnotes.ui.docs.DocsScreen
 import dev.localnotes.ui.editor.EditorScreen
@@ -52,6 +58,7 @@ import dev.localnotes.ui.settings.SettingsScreen
 import dev.localnotes.ui.theme.GlassTheme
 import dev.localnotes.ui.theme.GlassBackground
 import dev.localnotes.ui.theme.LocalGlass
+import dev.localnotes.widget.WidgetPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -123,7 +130,13 @@ class MainActivity : ComponentActivity() {
             val updateRelease by app.update.collectAsState()
             GlassTheme(settings) {
                 val nav = rememberNavController()
-                GlassBackground { AppNav(nav) }
+                val backEntry by nav.currentBackStackEntryAsState()
+                var homeSheetOpen by remember { mutableStateOf(false) }
+                val route = backEntry?.destination?.route
+                val frosted = (route != null && route != "home") || homeSheetOpen
+                GlassBackground(frosted = frosted) {
+                    AppNav(nav, onHomeSheetOpenChange = { homeSheetOpen = it })
+                }
                 val p = pending.value
                 LaunchedEffect(p) {
                     when (p) {
@@ -149,6 +162,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: Intent?) {
+        WidgetPrefs.recordBoundsFromIntent(this, intent)
         when (intent?.action) {
             ACTION_NEW_VOICE -> newNote(NoteType.VOICE)
             ACTION_NEW_LIST -> newNote(NoteType.CHECKLIST)
@@ -169,7 +183,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun AppNav(nav: NavHostController) {
+    private fun AppNav(nav: NavHostController, onHomeSheetOpenChange: (Boolean) -> Unit) {
         val home: HomeViewModel = viewModel()
         val current by nav.currentBackStackEntryAsState()
         NavHost(
@@ -184,6 +198,10 @@ class MainActivity : ComponentActivity() {
                     onOpen = { id -> nav.navigate("note/$id") },
                     onSettings = { nav.navigate("settings") },
                     onDocs = { nav.navigate("docs") },
+                    onAskAi = { folderId ->
+                        nav.navigate(if (folderId != null) "ai?folder=${Uri.encode(folderId)}" else "ai")
+                    },
+                    onSheetOpenChange = onHomeSheetOpenChange,
                     startFilter = (pending.value as? Pending.Filter)?.filter.takeIf { current == entry },
                     onStartFilterApplied = { pending.value = null },
                 )
@@ -205,6 +223,15 @@ class MainActivity : ComponentActivity() {
                 )
             }
             composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }) }
+            composable(
+                route = "ai?folder={folder}",
+                arguments = listOf(navArgument("folder") { type = NavType.StringType; nullable = true; defaultValue = null }),
+            ) { entry ->
+                AiTaskScreen(
+                    folderId = entry.arguments?.getString("folder"),
+                    onBack = { nav.popBackStack() },
+                )
+            }
         }
     }
 

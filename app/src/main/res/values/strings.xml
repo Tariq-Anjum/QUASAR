@@ -8,6 +8,7 @@
     <string name="cancel">Cancel</string>
 
     <string name="widget_write">Write a quick note…</string>
+    <string name="widget_write_short">Write</string>
     <string name="widget_voice">Voice</string>
     <string name="widget_open_voice">New voice note</string>
     <string name="widget_list">List</string>
@@ -18,7 +19,14 @@
         <item quantity="one">%d urgent note</item>
         <item quantity="other">%d urgent notes</item>
     </plurals>
-    <string name="widget_description">Jot something down in one tap</string>
+    <string name="widget_description">Jot something down and see your latest notes</string>
+    <string name="widget_tap_to_line_up">Tap to line up glass</string>
+    <string name="widget_wallpaper_changed">New wallpaper · Tap to update</string>
+    <string name="widget_setup_desc">Line up and widget settings</string>
+    <string name="widget_all_notes">All notes</string>
+    <string name="widget_empty_notes">No notes yet</string>
+    <string name="widget_hidden_note">Note text hidden</string>
+    <string name="widget_tick_todo">Mark to-do done: %1$s</string>
 
     <string name="shortcut_note_short">New note</string>
     <string name="shortcut_note_long">Write a quick note</string>

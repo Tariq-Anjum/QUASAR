@@ -3,4 +3,5 @@
     <color name="widget_urgent_ink">#F3EEFA</color>
     <color name="widget_solid">#161C30</color>
     <color name="widget_solid_ink">#FFFFFF</color>
+    <color name="widget_solid_muted">#D9D3EA</color>
 </resources>

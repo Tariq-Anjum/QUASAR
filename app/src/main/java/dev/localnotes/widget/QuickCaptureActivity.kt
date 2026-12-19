@@ -1,6 +1,8 @@
 package dev.localnotes.widget
 
+import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +36,10 @@ import kotlinx.coroutines.launch
 class QuickCaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WidgetPrefs.recordBoundsFromIntent(this, intent)
+        val blurPx = (32f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        window.attributes = window.attributes.apply { blurBehindRadius = blurPx }
         setContent {
             val settings by app.settings.state.collectAsState()
             GlassTheme(settings) {
@@ -61,6 +67,11 @@ class QuickCaptureActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        WidgetPrefs.recordBoundsFromIntent(this, intent)
     }
 
     private fun save(text: String, urgent: Boolean) {

@@ -7,4 +7,9 @@
     <color name="widget_urgent_ink">#4B2E83</color>
     <color name="widget_solid">#FFFFFF</color>
     <color name="widget_solid_ink">#161C30</color>
+    <color name="widget_solid_muted">#453E5E</color>
+    <color name="widget_glass_light_ink">#17122B</color>
+    <color name="widget_glass_light_muted">#453E5E</color>
+    <color name="widget_glass_dark_ink">#FFFFFF</color>
+    <color name="widget_glass_dark_muted">#D9D3EA</color>
 </resources>

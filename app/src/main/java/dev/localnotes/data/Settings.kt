@@ -21,7 +21,7 @@ enum class GlassMood(val label: String) {
 }
 
 data class AppSettings(
-    val mood: GlassMood = GlassMood.AURORA,
+    val mood: GlassMood = GlassMood.WALLPAPER,
     val solid: Boolean = false,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val aiVendor: AiVendor = AiVendor.CLAUDE,

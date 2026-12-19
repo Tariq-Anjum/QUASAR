@@ -220,7 +220,10 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
                             ThemeMode.LIGHT -> "Light"
                             ThemeMode.DARK -> "Dark"
                         }
-                        Choice(label, s.theme == m) { upd { it.copy(theme = m) } }
+                        Choice(label, s.theme == m) {
+                            upd { it.copy(theme = m) }
+                            dev.localnotes.widget.QuickNoteWidget.refresh(ctx)
+                        }
                     }
                 }
                 GlassMood.entries.forEach { mood ->
@@ -249,6 +252,25 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel()) {
                     style = MaterialTheme.typography.bodySmall,
                     color = LocalGlass.current.muted,
                 )
+            }
+
+            Section("Home screen widget", "Matches your wallpaper picture like thick etched glass.") {
+                val hasWp = remember(s) { dev.localnotes.widget.WidgetPrefs.hasWallpaper(ctx) }
+                val wpStale = remember(s) { dev.localnotes.widget.WidgetPrefs.isWallpaperStale(ctx) }
+                Text(
+                    when {
+                        wpStale -> "Your wallpaper changed. Pick the new picture to update the widget."
+                        hasWp -> "Wallpaper picture is saved. Tap Line up on the widget if you move it."
+                        else -> "No wallpaper picture picked yet. Using clear glass."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (wpStale) LocalGlass.current.danger else LocalGlass.current.muted,
+                )
+                OutlinedButton({
+                    ctx.startActivity(Intent(ctx, dev.localnotes.widget.WidgetSetupActivity::class.java))
+                }) {
+                    Text(if (wpStale) "Pick new wallpaper" else if (hasWp) "Widget glass options" else "Choose wallpaper")
+                }
             }
 
             Section("Connections", "Termux connects QUASAR to your AI tools and OneDrive.") {
@@ -589,7 +611,7 @@ private fun RestorePasswordDialog(
 
 @Composable
 private fun Section(title: String, help: String? = null, content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().glass()) {
+    Box(Modifier.fillMaxWidth().glass(frosted = true)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             help?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

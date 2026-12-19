@@ -66,12 +66,20 @@
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:excludeFromRecents="true"
             android:exported="false"
+            android:taskAffinity=""
             android:theme="@style/Theme.Notes.Capture" />
 
         <service
             android:name=".voice.VoiceProcessingService"
             android:exported="false"
             android:foregroundServiceType="dataSync|mediaProcessing" />
+
+        <activity
+            android:name=".widget.WidgetSetupActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Notes.Capture" />
 
         <receiver
             android:name=".widget.QuickNoteWidget"

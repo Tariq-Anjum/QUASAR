@@ -29,6 +29,7 @@ import dev.localnotes.app
 import dev.localnotes.ui.components.GlassDialog
 import dev.localnotes.ui.theme.GlassTheme
 import dev.localnotes.widget.QuickNoteWidget
+import dev.localnotes.widget.WidgetPrefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -54,6 +55,7 @@ class VoiceCaptureActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WidgetPrefs.recordBoundsFromIntent(this, intent)
         setContent {
             val settings by app.settings.state.collectAsState()
             GlassTheme(settings) {
