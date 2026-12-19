@@ -1,6 +1,16 @@
 package dev.localnotes.ui.theme
 
 import android.app.WallpaperColors
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import dev.localnotes.widget.WidgetPrefs
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.draw.blur
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.Image
+import android.graphics.BitmapFactory
 import android.app.WallpaperManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -90,8 +100,8 @@ data class GlassPalette(
     val frostedFill = when {
         solid -> surface
         !crossWindowBlur -> surface.copy(alpha = .97f)
-        dark -> surface.copy(alpha = .95f)
-        else -> surface.copy(alpha = .95f)
+        dark -> surface.copy(alpha = .50f)
+        else -> surface.copy(alpha = .55f)
     }
     val rim = Color.White.copy(alpha = if (dark) .36f else .60f)
     val shade = Color.Black.copy(alpha = if (dark) .32f else .14f)
@@ -145,7 +155,10 @@ fun GlassBackground(frosted: Boolean = false, content: @Composable () -> Unit) {
         onDispose { if (glass.showWallpaper) window.clearFlags(flag) }
     }
     SideEffect {
-        window.setBackgroundBlurRadius(if (wantWindowBlur) blurPx else 0)
+        // Blur behind the whole window: a background blur leaves the wallpaper sharp on the owner's vivo.
+        val flag = WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+        if (wantWindowBlur) window.addFlags(flag) else window.clearFlags(flag)
+        window.attributes = window.attributes.apply { blurBehindRadius = if (wantWindowBlur) blurPx else 0 }
     }
 
     // Android composites the user's wallpaper outside the app's drawing layer.
@@ -156,7 +169,25 @@ fun GlassBackground(frosted: Boolean = false, content: @Composable () -> Unit) {
             if (scene == null) background.wallpaper(frosted)
             else background.layerBackdrop(scene).wallpaper(frosted),
         )
+        if (glass.showWallpaper && frosted) FrostedPicture(glass)
         CompositionLocalProvider(LocalScene provides scene, content = content)
+    }
+}
+
+/** Some phones (vivo) never blur the wallpaper behind an app, so inner pages frost the picture picked for the widget. */
+@Composable
+private fun FrostedPicture(glass: GlassPalette) {
+    val ctx = LocalContext.current
+    val picture by produceState<ImageBitmap?>(null) {
+        value = withContext(Dispatchers.IO) {
+            if (WidgetPrefs.isWallpaperStale(ctx)) null
+            else BitmapFactory.decodeFile(WidgetPrefs.wallpaperFile(ctx).path, BitmapFactory.Options().apply { inSampleSize = 8 })
+                ?.asImageBitmap()
+        }
+    }
+    picture?.let {
+        Image(it, null, Modifier.fillMaxSize().blur(40.dp), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(glass.surface.copy(alpha = .45f)))
     }
 }
 
@@ -167,7 +198,7 @@ fun Modifier.wallpaper(frosted: Boolean = false): Modifier {
         val alpha = when {
             glass.solid -> 1f
             frosted && !glass.crossWindowBlur -> .97f
-            frosted -> .84f
+            frosted -> .58f
             // Clear home screen: keep wallpaper sharp, add only enough veil if wallpaper brightness opposes theme.
             glass.dark != glass.wallpaperSupportsDarkText -> .14f
             else -> .34f

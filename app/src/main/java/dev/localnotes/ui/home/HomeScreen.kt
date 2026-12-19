@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -99,7 +100,9 @@ fun HomeScreen(
     BackHandler(searching || filter != NoteFilter.All) { pick(if (searching) filter else NoteFilter.All) }
     Box(Modifier.fillMaxSize()) {
         val captureLayer = sheet != null || searching || LocalScene.current != null
+        // Blurred here too, or the sharp notes would show through the open panel.
         val base = if (sheet == null) Modifier else Modifier.clearAndSetSemantics {}
+            .then(if (LocalGlass.current.solid) Modifier else Modifier.blur(28.dp))
         val layerMod = if (captureLayer) base.fillMaxSize().layerBackdrop(layer) else base.fillMaxSize()
         Column(layerMod
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
