@@ -38,7 +38,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -161,15 +160,8 @@ private fun WidgetSetupSheet(
 
     LaunchedEffect(wallpaperVersion, hasWallpaper) {
         val loaded = if (hasWallpaper) withContext(Dispatchers.IO) { WidgetPrefs.loadWallpaperBitmap(ctx) } else null
-        wallpaperBitmap?.recycle()
+        // No recycle(): a preview may still be drawing the old picture.
         wallpaperBitmap = loaded
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            previewBitmap?.recycle()
-            wallpaperBitmap?.recycle()
-        }
     }
 
     LaunchedEffect(
@@ -215,7 +207,6 @@ private fun WidgetSetupSheet(
                 patchInWallpaper = patch,
             )
         }
-        previewBitmap?.recycle()
         previewBitmap = rendered
     }
 

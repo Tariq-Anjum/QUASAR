@@ -163,6 +163,31 @@ class CoreTest {
         assertTrue(a.notes.values.any { it.body == "B" && it.title.endsWith("(conflict copy)") })
     }
 
+    @Test fun failedUploadDoesNotRepeatTheConflictCopy() = runBlocking {
+        val remote = FakeRemote(); val a = FakeLocal(); val b = FakeLocal()
+        val engA = SyncEngine(a, FakeState()); val engB = SyncEngine(b, FakeState())
+        a.notes["n"] = Note(id = "n", title = "x", createdAt = 1, updatedAt = 1)
+        engA.sync(remote); engB.sync(remote)
+        b.notes["n"] = b.notes.getValue("n").copy(body = "B", updatedAt = 3); engB.sync(remote)
+        a.notes["n"] = a.notes.getValue("n").copy(body = "A", updatedAt = 5)
+        val offline = object : SyncProvider by remote {
+            override suspend fun write(noteId: String, content: String, currentRev: String?): String = error("offline")
+        }
+        repeat(2) { engA.sync(offline) }
+        assertEquals(2, a.notes.size, "the note and one conflict copy")
+        engA.sync(remote)
+        assertEquals("A", NoteFile.read(remote.files.getValue("n").second).note.body)
+    }
+
+    @Test fun fileNamingAnotherNoteIsRefused() = runBlocking {
+        val remote = FakeRemote(); val a = FakeLocal()
+        val mine = Note(id = "mine", title = "keep", createdAt = 1, updatedAt = 1)
+        a.notes["mine"] = mine
+        remote.files["other"] = "r" to NoteFile.write(NoteDocument(mine.copy(title = "wrong", updatedAt = 9), emptyList()))
+        assertEquals(1, SyncEngine(a, FakeState()).sync(remote).errors.size)
+        assertEquals("keep", a.notes.getValue("mine").title)
+    }
+
     @Test fun newFileTimeAloneIsNotAConflict() = runBlocking {
         val remote = FakeRemote(); val a = FakeLocal(); val eng = SyncEngine(a, FakeState())
         a.notes["n"] = Note(id = "n", title = "x", createdAt = 1, updatedAt = 1)
@@ -233,6 +258,13 @@ class CoreTest {
         assertEquals("pay twice", here[n.id]!!.body)
         assertNull(restore(n), "second restore adds nothing")
         assertNull(restore(n.copy(updatedAt = 75)), "resaving unchanged content adds nothing")
+        here[copy.id] = copy.copy(body = "changed after restoring")
+        val second = assertNotNull(restore(n), "a changed copy never blocks the restore")
+        assertEquals("pay", second.body)
+        assertEquals("changed after restoring", here[copy.id]!!.body)
+        assertNull(restore(n), "the second copy is found again")
+        here[second.id] = second.copy(title = "", body = "", deleted = true)
+        assertEquals(second.id, restore(n)?.id, "a copy deleted forever comes back")
         here[n.id] = n.copy(title = "", body = "", deleted = true, updatedAt = 60) // deleted forever, marker kept for sync
         assertEquals(n.copy(updatedAt = 99), restore(n))
     }

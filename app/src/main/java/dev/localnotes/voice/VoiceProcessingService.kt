@@ -29,31 +29,34 @@ import java.io.File
 
 class VoiceProcessingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val queue = Channel<Request>(Channel.UNLIMITED)
+    private val queue = Channel<String>(Channel.UNLIMITED)
     private var latestStart = 0
+    private var waiting = 0
 
     override fun onCreate() {
         super.onCreate()
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Voice notes", NotificationManager.IMPORTANCE_LOW))
         scope.launch {
-            for (request in queue) {
+            for (id in queue) {
                 try {
-                    status(request.id, process(request.id))
+                    status(id, process(id))
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    status(request.id, "Audio saved. Couldn't write it down. Try again from the note.")
+                    status(id, "Audio saved. Couldn't write it down. Try again from the note.")
                 }
-                if (request.start == latestStart) stopSelfResult(request.start)
+                waiting--
+                stopIfIdle()
             }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStart = startId
         val id = intent?.getStringExtra(EXTRA_NOTE)
         if (id == null) {
-            stopSelf(startId)
+            stopIfIdle()
             return START_NOT_STICKY
         }
         val notification = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_tile_quick_note)
@@ -64,17 +67,22 @@ class VoiceProcessingService : Service() {
             startForeground(NOTIFICATION, notification, type)
         } catch (_: IllegalStateException) {
             status(id, "Audio saved. Open the note to write it down.")
-            stopSelf(startId)
+            stopIfIdle()
             return START_NOT_STICKY
         } catch (_: SecurityException) {
             status(id, "Audio saved. Open the note to write it down.")
-            stopSelf(startId)
+            stopIfIdle()
             return START_NOT_STICKY
         }
-        latestStart = startId
         status(id, WRITING)
-        queue.trySend(Request(id, startId))
+        waiting++
+        queue.trySend(id)
         return START_REDELIVER_INTENT
+    }
+
+    /** A start that fails must not stop the note being written down. */
+    private fun stopIfIdle() {
+        if (waiting == 0) stopSelf(latestStart)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -104,8 +112,6 @@ class VoiceProcessingService : Service() {
         QuickNoteWidget.refresh(this)
         return null
     }
-
-    private data class Request(val id: String, val start: Int)
 
     companion object {
         const val EXTRA_NOTE = "voiceNoteId"

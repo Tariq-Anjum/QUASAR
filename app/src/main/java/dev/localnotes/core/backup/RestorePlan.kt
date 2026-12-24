@@ -55,24 +55,28 @@ object RestorePlan {
         if (same && audioMatches) return null
         if (same && hereRecording == null) return saved.copy(updatedAt = now)
 
-        val id = copyId(saved, recordingHash)
-        val copy = local(id)
-        val expected = saved.copy(id = id, title = "${saved.title.ifBlank { saved.type.label }} (from backup)", updatedAt = now)
-        if (copy == null) return expected
-        if (plain(copy) != plain(expected)) throw BackupError("A note from this backup has already been changed here.")
-        if (recordingHash != null && localRecording(copy) == null) return copy.copy(updatedAt = now)
-        if (recordingHash != null && localRecording(copy) != recordingHash) throw BackupError("A recording from this backup has already been changed here.")
-        return if (copy.deleted) expected else null
+        // A copy that was changed after an earlier restore stays as it is; the next free one is used.
+        var attempt = 0
+        while (true) {
+            val id = copyId(saved, recordingHash, attempt++)
+            val expected = saved.copy(id = id, title = "${saved.title.ifBlank { saved.type.label }} (from backup)", updatedAt = now)
+            val copy = local(id) ?: return expected
+            if (copy.deleted && copy.isBlank) return expected
+            if (plain(copy) != plain(expected)) continue
+            val recording = if (recordingHash == null) null else localRecording(copy)
+            if (recording != null && recording != recordingHash) continue
+            return if (copy.deleted || recording != recordingHash) expected else null
+        }
     }
 
     /** The note as its file tells it, without the things that differ between two equal notes. */
     private fun plain(n: Note) = NoteFile.read(NoteFile.write(NoteDocument(n, emptyList()))).note
         .copy(folderId = n.folderId, updatedAt = 0, deleted = false, audioFile = null)
 
-    private fun copyId(n: Note, recordingHash: String?): String {
+    private fun copyId(n: Note, recordingHash: String?, attempt: Int): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val identity = NoteFile.write(NoteDocument(n.copy(updatedAt = 0), emptyList()))
-        val hash = digest.digest("$recordingHash\n${n.folderId}\n$identity".toByteArray())
+        val hash = digest.digest("$recordingHash\n${n.folderId}\n$identity${if (attempt == 0) "" else "\n$attempt"}".toByteArray())
         return ByteBuffer.wrap(hash).run { UUID(getLong(), getLong()) }.toString()
     }
 }

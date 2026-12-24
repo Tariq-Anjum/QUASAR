@@ -78,6 +78,7 @@ class SyncEngine(
                     continue
                 }
                 val doc = NoteFile.read(text)
+                require(doc.note.id == id) { "The file belongs to another note" }
                 local.atomically {
                     // Read the note only now: it may have been edited while the file was downloading.
                     val mine = local.get(id)
@@ -95,6 +96,8 @@ class SyncEngine(
                         // Local is newer: keep it, save the remote version as a copy, push below.
                         if (!doc.note.deleted) { local.putFromSync(doc.note.conflictCopy(clock())); conflicts++ }
                         records[id] = SyncRecord(rev, record?.syncedUpdatedAt ?: 0L, hash)
+                        // Saved now: if the upload fails, the next sync must not make the copy again.
+                        state.put(provider.key, id, records.getValue(id))
                     }
                 }
             } catch (e: CancellationException) {

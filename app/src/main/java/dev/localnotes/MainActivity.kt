@@ -140,7 +140,7 @@ class MainActivity : ComponentActivity() {
                 val p = pending.value
                 LaunchedEffect(p) {
                     when (p) {
-                        is Pending.Open -> nav.navigate("note/${p.id}")
+                        is Pending.Open -> nav.navigate("note/${Uri.encode(p.id)}")
                         is Pending.Filter -> {
                             // Keep the editor and its unfinished fields on the back stack.
                             if (nav.currentDestination?.route != "home") nav.navigate("home")
@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
             ACTION_NEW_VOICE -> newNote(NoteType.VOICE)
             ACTION_NEW_LIST -> newNote(NoteType.CHECKLIST)
             ACTION_SHOW_URGENT -> pending.value = Pending.Filter(NoteFilter.WithTag("urgent"))
-            NoteReminders.ACTION_OPEN_NOTE -> intent.getStringExtra(NoteReminders.EXTRA_NOTE_ID)?.let { pending.value = Pending.Open(it) }
+            NoteReminders.ACTION_OPEN_NOTE -> intent.getStringExtra(NoteReminders.EXTRA_NOTE_ID)?.takeIf { it.isNotBlank() }?.let { pending.value = Pending.Open(it) }
             Intent.ACTION_SEND -> {
                 val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
                 val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
